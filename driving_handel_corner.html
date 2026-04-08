@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AAA Formula Motion Racing</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Jura:wght@600;700&family=Teko:wght@500;700&display=swap');
+        
+        body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Jura', sans-serif; user-select: none; }
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        
+        /* 시작 화면 */
+        #start-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle at center, rgba(30,10,10,0.85) 0%, rgba(0,0,0,1) 100%); display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: auto; z-index: 50; backdrop-filter: blur(10px); overflow-y: auto; padding: 20px;}
+        h1 { color: #fff; margin-bottom: 0px; font-size: 4.5rem; text-transform: uppercase; font-family: 'Teko', sans-serif; letter-spacing: 4px; text-shadow: 0 0 30px #e74c3c; text-align: center; }
+        .subtitle { color: #aaa; font-size: 1.2rem; letter-spacing: 8px; margin-bottom: 30px; text-transform: uppercase; }
+        
+        /* 설정 섹션 (팀 & 코스) */
+        .settings-grid { display: flex; gap: 40px; margin-bottom: 30px; flex-wrap: wrap; justify-content: center; max-width: 900px;}
+        .settings-col { display: flex; flex-direction: column; align-items: center; }
+        .settings-col h3 { color: #fff; font-family: 'Teko', sans-serif; font-size: 2rem; letter-spacing: 2px; margin-bottom: 15px; text-shadow: 0 0 10px rgba(255,255,255,0.5); }
+        
+        .select-container { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+        .card { width: 135px; padding: 12px; background: rgba(0,0,0,0.6); border: 2px solid #444; border-radius: 8px; cursor: pointer; text-align: center; transition: all 0.3s; box-shadow: 0 5px 15px rgba(0,0,0,0.5); }
+        .card:hover { transform: translateY(-5px); border-color: #fff; }
+        .card.selected { border-color: #fff; transform: translateY(-5px) scale(1.05); box-shadow: 0 10px 20px rgba(255,255,255,0.2); }
+        
+        .team-color-box { width: 100%; height: 20px; border-radius: 4px; margin-bottom: 10px; box-shadow: inset 0 0 10px rgba(0,0,0,0.5); }
+        .card-title { font-family: 'Teko', sans-serif; font-size: 1.5rem; color: #fff; margin-bottom: 5px; line-height: 1.1; text-transform: uppercase; }
+        .card-stats { font-size: 0.7rem; color: #aaa; line-height: 1.4; }
+        .card-stats span { display: block; }
+        .stat-val { color: #fff; font-weight: bold; }
+
+        /* 트랙 미니맵 SVG 스타일 */
+        .track-svg-container { width: 100%; height: 40px; margin-bottom: 10px; display: flex; justify-content: center; align-items: center; }
+        .track-svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 2px rgba(255,255,255,0.3)); transition: all 0.3s; }
+        .track-card .track-svg path { stroke: #888; }
+        .track-card.selected[data-track="balanced"] .track-svg path { stroke: #f1c40f; filter: drop-shadow(0 0 8px #f1c40f); }
+        .track-card.selected[data-track="highspeed"] .track-svg path { stroke: #2ecc71; filter: drop-shadow(0 0 8px #2ecc71); }
+        .track-card.selected[data-track="technical"] .track-svg path { stroke: #e74c3c; filter: drop-shadow(0 0 8px #e74c3c); }
+
+        .instructions { background: rgba(0, 0, 0, 0.6); padding: 15px 30px; border-radius: 8px; border-left: 4px solid #fff; border-right: 4px solid #fff; color: #ddd; margin-bottom: 20px; line-height: 1.6; font-size: 1rem; box-shadow: 0 10px 30px rgba(0,0,0,0.5); text-align: center;}
+        .highlight { color: #f1c40f; font-weight: bold; }
+        button { padding: 15px 80px; font-size: 2.2rem; font-family: 'Teko', sans-serif; background: transparent; color: white; border: 3px solid #fff; border-radius: 4px; cursor: pointer; transition: all 0.3s; text-transform: uppercase; letter-spacing: 3px; position: relative; pointer-events: auto;}
+        button:hover { background: #fff; color: #000; box-shadow: 0 0 30px rgba(255, 255, 255, 0.8); transform: scale(1.05); }
+        
+        /* 로딩 화면 */
+        #loading-screen { position: absolute; top:0; left:0; width:100%; height:100%; background:#050505; z-index: 60; display:none; flex-direction:column; justify-content:center; align-items:center; }
+        #loading-text { font-family: 'Teko', sans-serif; font-size: 3rem; color: #fff; letter-spacing: 2px; margin-bottom: 20px; animation: pulse 1.5s infinite; }
+        .progress-bar-container { width: 300px; height: 4px; background: #222; overflow: hidden; }
+        #progress-bar { width: 0%; height: 100%; background: #e74c3c; transition: width 0.2s; }
+        @keyframes pulse { 0% { opacity: 0.5; } 50% { opacity: 1; } 100% { opacity: 0.5; } }
+
+        /* 카운트다운 신호등 UI */
+        #countdown-container { position: absolute; top: 15%; left: 50%; transform: translateX(-50%); display: none; gap: 15px; z-index: 45; }
+        .light-box { width: 50px; height: 120px; background: #111; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; justify-content: space-around; align-items: center; border: 2px solid #333; box-shadow: 0 10px 20px rgba(0,0,0,0.8); }
+        .light { width: 35px; height: 35px; border-radius: 50%; background: #222; box-shadow: inset 0 0 10px #000; transition: background 0.1s, box-shadow 0.1s; }
+        .light.red { background: #ff2a2a; box-shadow: 0 0 30px #ff2a2a, inset 0 0 10px #800; }
+        .light.green { background: #2ecc71; box-shadow: 0 0 40px #2ecc71, inset 0 0 10px #080; }
+        #countdown-text { position: absolute; top: 35%; left: 50%; transform: translate(-50%, -50%); font-family: 'Teko', sans-serif; font-size: 15rem; color: #fff; text-shadow: 0 0 50px #2ecc71; z-index: 45; display: none; }
+
+        /* HUD - 부스트 게이지 */
+        #boost-container { position: absolute; bottom: 10%; left: 50%; transform: translateX(-50%); width: 250px; text-align: center; z-index: 6; }
+        #boost-label { color: #fff; font-family: 'Teko', sans-serif; font-size: 1.2rem; letter-spacing: 2px; margin-bottom: 2px; text-shadow: 0 0 5px #fff; display: none; }
+        .boost-bar-bg { width: 100%; height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; border: 1px solid #333; }
+        #boost-bar { width: 100%; height: 100%; background: #fff; box-shadow: 0 0 10px #fff; transition: width 0.1s, background 0.3s; }
+
+        /* HUD - 랩 타임 & 스코어 */
+        #score-board { position: absolute; top: 30px; right: 30px; background: rgba(0,0,0,0.6); padding: 15px 25px; border-right: 4px solid #fff; color: white; font-family: 'Jura', sans-serif; border-radius: 8px 0 0 8px; backdrop-filter: blur(4px); transition: border-color 0.3s; text-align: right;}
+        .score-title { font-size: 0.9rem; color: #aaa; letter-spacing: 1px; }
+        .score-value { font-size: 2.5rem; font-family: 'Teko', sans-serif; color: #fff; letter-spacing: 1px; line-height: 1; margin-top: 5px;}
+
+        /* HUD - 실시간 전체 순위 라이브 리더보드 */
+        #live-leaderboard { position: absolute; top: 130px; left: 30px; background: rgba(0,0,0,0.6); padding: 15px 20px; border-left: 4px solid #fff; border-radius: 0 8px 8px 0; backdrop-filter: blur(4px); z-index: 15; width: 240px; transition: border-color 0.3s; display: none; }
+        .live-lb-title { font-family: 'Teko', sans-serif; color: #aaa; font-size: 1.2rem; margin-bottom: 10px; letter-spacing: 1px; border-bottom: 1px solid #444; padding-bottom: 5px;}
+        .live-lb-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-family: 'Jura', sans-serif; font-size: 0.95rem; color: #eee; }
+        .live-lb-item.player { color: #fff; font-weight: bold; background: rgba(255,255,255,0.1); padding: 2px 5px; border-radius: 4px; margin-left: -5px; margin-right: -5px;}
+        .live-lb-name { display: flex; gap: 8px; align-items: center; }
+        .live-lb-color { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 5px rgba(255,255,255,0.3); }
+        .live-lb-gap { font-family: 'Teko', sans-serif; font-size: 1.2rem; color: #aaa;}
+        .live-lb-item.player .live-lb-gap { color: #f1c40f; }
+
+        /* HUD - 현재 순위 간략 표시 */
+        #rank-container { position: absolute; top: 30px; left: 30px; background: rgba(0,0,0,0.6); padding: 15px 25px; border-left: 4px solid #fff; color: white; font-family: 'Jura', sans-serif; border-radius: 0 8px 8px 0; backdrop-filter: blur(4px); text-align: left; transition: border-color 0.3s; width: 120px;}
+        .rank-title { font-size: 0.9rem; color: #aaa; letter-spacing: 1px; }
+        .rank-value { font-size: 3rem; font-family: 'Teko', sans-serif; color: #fff; letter-spacing: 1px; line-height: 0.8; margin-top: 5px; }
+        .rank-total { font-size: 1.5rem; color: #aaa; }
+        
+        /* SVG 동적 미니맵 (위치 우측 하단) */
+        #minimap-container { position: absolute; bottom: 30px; right: 30px; width: 160px; height: 160px; background: rgba(0,0,0,0.6); border-radius: 50%; border: 3px solid #333; box-shadow: 0 0 20px rgba(0,0,0,0.8); backdrop-filter: blur(5px); z-index: 15; padding: 15px; box-sizing: border-box; }
+        #minimap-svg { width: 100%; height: 100%; overflow: visible; }
+        
+        /* 내비게이션 경고 UI */
+        #turn-warning { position: absolute; top: 120px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.7); padding: 10px 30px; border-radius: 50px; border: 2px solid #f39c12; color: #f39c12; font-size: 2rem; font-weight: bold; font-family: 'Teko', sans-serif; letter-spacing: 2px; display: none; backdrop-filter: blur(5px); box-shadow: 0 0 20px rgba(243, 156, 18, 0.3); z-index: 15; text-transform: uppercase; }
+        #turn-warning.danger { border-color: #e74c3c; color: #e74c3c; box-shadow: 0 0 20px rgba(231, 76, 60, 0.5); }
+        /* 헤어핀 전용 경고 이펙트 */
+        #turn-warning.extreme { border-color: #9b59b6; color: #9b59b6; box-shadow: 0 0 30px rgba(155, 89, 182, 0.8); animation: flashWarning 0.5s infinite; font-size: 2.5rem;}
+        @keyframes flashWarning { 0% { opacity: 1; transform: translateX(-50%) scale(1); } 50% { opacity: 0.5; transform: translateX(-50%) scale(1.1); } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
+
+        #pip-container { position: absolute; bottom: 30px; left: 30px; width: 200px; height: 150px; background: #000; border-radius: 8px; border: 2px solid #444; overflow: hidden; opacity: 0.8; transition: opacity 0.3s; z-index: 20;}
+        #pip-container:hover { opacity: 1; }
+        #video { display: none; }
+        #pip-canvas { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+        .pip-label { position: absolute; bottom: 5px; right: 5px; color: #fff; font-size: 0.7rem; background: rgba(0,0,0,0.5); padding: 2px 6px; border-radius: 4px; }
+
+        /* 시스템 메시지 */
+        #status-msg { position: absolute; top: 200px; width: 100%; text-align: center; color: #fff; font-size: 1.5rem; text-shadow: 0 2px 5px #000; display: none; letter-spacing: 1px; font-family: 'Jura', sans-serif; z-index: 20;}
+
+        /* 데미지 붉은 화면 효과 */
+        #damage-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-shadow: inset 0 0 150px rgba(255,0,0,0.9); opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 40; }
+        
+        /* F1 스타일 결승 리더보드 오버레이 */
+        #finish-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.85); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 60; pointer-events: auto; backdrop-filter: blur(10px); }
+        
+        .flag-container { display: flex; gap: 80px; margin-bottom: 20px; z-index: 1;}
+        .flag-wrapper { position: relative; width: 120px; height: 80px; }
+        .flag-pole { position: absolute; width: 6px; height: 120px; background: linear-gradient(to right, #ccc, #666); border-radius: 4px; bottom: -30px; z-index: 2; box-shadow: 2px 2px 5px rgba(0,0,0,0.5);}
+        .flag { position: absolute; width: 120px; height: 80px; background: repeating-conic-gradient(#111 0% 25%, #eee 0% 50%); background-size: 25px 25px; z-index: 1; box-shadow: 0 10px 20px rgba(0,0,0,0.5); }
+        .flag-wrapper.left { transform-origin: bottom right; animation: wave-left 0.6s infinite alternate ease-in-out; }
+        .flag-wrapper.left .flag-pole { right: -3px; transform: rotate(15deg); transform-origin: bottom center;}
+        .flag-wrapper.left .flag { right: 0; border-radius: 10px 0 0 10px; }
+        .flag-wrapper.right { transform-origin: bottom left; animation: wave-right 0.6s infinite alternate ease-in-out; }
+        .flag-wrapper.right .flag-pole { left: -3px; transform: rotate(-15deg); transform-origin: bottom center;}
+        .flag-wrapper.right .flag { left: 0; border-radius: 0 10px 10px 0; }
+
+        @keyframes wave-left { 0% { transform: rotate(-20deg) skewY(15deg) scaleY(0.9); } 100% { transform: rotate(-5deg) skewY(-5deg) scaleY(1.05); } }
+        @keyframes wave-right { 0% { transform: rotate(20deg) skewY(-15deg) scaleY(0.9); } 100% { transform: rotate(5deg) skewY(5deg) scaleY(1.05); } }
+
+        /* 리더보드 UI 컨테이너 */
+        .leaderboard-card { background: #fff; border-radius: 8px; width: 800px; max-width: 95%; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.5); font-family: 'Jura', sans-serif; color: #333; margin-bottom: 30px; z-index: 2; animation: slideUp 0.8s ease-out forwards; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(50px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .lb-header { background: #1a1a1a; color: white; padding: 15px 20px; display: flex; align-items: center; border-bottom: 2px solid #333;}
+        .lb-header h2 { font-style: italic; font-weight: bold; margin: 0; display: flex; align-items: center; gap: 10px; font-family: 'Arial', sans-serif; color: #e74c3c; letter-spacing: -1px;}
+        .lb-header h2 span { color: #fff; font-style: normal; font-family: 'Jura', sans-serif; letter-spacing: 0; margin-left: 10px; font-size: 1.2rem;}
+        
+        .lb-tabs { display: flex; background: #222; }
+        .lb-tab { flex: 1; text-align: center; padding: 15px; color: #888; font-weight: bold; font-size: 1.1rem; border-bottom: 3px solid transparent;}
+        .lb-tab.active { background: #fff; color: #111; border-top: 3px solid #e74c3c; border-bottom: none; }
+        
+        .lb-body { padding: 20px 30px; background: #fff; }
+        .lb-season-title { font-size: 1.2rem; color: #555; margin-bottom: 15px; font-weight: bold; }
+        .lb-table { width: 100%; border-collapse: collapse; }
+        .lb-table th { text-align: center; padding: 10px; color: #888; font-weight: normal; border-bottom: 2px solid #eee; font-size: 0.9rem; }
+        .lb-table th:nth-child(2) { text-align: left; }
+        .lb-table td { padding: 12px 10px; border-bottom: 1px solid #eee; vertical-align: middle; text-align: center;}
+        .lb-table td:nth-child(2) { text-align: left; }
+        
+        .lb-rank { font-weight: bold; font-size: 1.2rem; width: 50px; }
+        .lb-driver-cell { display: flex; align-items: center; gap: 15px; }
+        .lb-flag { font-size: 1.8rem; border: 1px solid #eee; border-radius: 3px; }
+        .lb-name { font-weight: bold; font-size: 1.2rem; color: #111; display: flex; flex-direction: column;}
+        .lb-team { font-size: 0.85rem; color: #888; margin-top: 2px; font-weight: normal;}
+        .lb-pts { font-weight: bold; font-size: 1.2rem; }
+        .lb-num { color: #555; font-size: 1.1rem;}
+        
+        .lb-player-row { background: #fdf2f2; border-left: 4px solid #e74c3c; }
+        .lb-player-row .lb-name { color: #e74c3c; }
+
+        /* 게임 중 재시작 버튼 및 럭키 부스트 메시지 */
+        #restart-btn-ingame { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); padding: 8px 20px; font-size: 1.2rem; font-family: 'Teko', sans-serif; background: rgba(231, 76, 60, 0.6); color: white; border: 2px solid #fff; border-radius: 4px; cursor: pointer; z-index: 50; display: none; transition: all 0.3s; letter-spacing: 2px; pointer-events: auto; }
+        #restart-btn-ingame:hover { background: #e74c3c; transform: translateX(-50%) scale(1.05); }
+        #lucky-boost-msg { position: absolute; top: 35%; width: 100%; text-align: center; color: #f1c40f; font-size: 4rem; text-shadow: 0 0 30px #f1c40f, 0 0 10px #fff; font-family: 'Teko', sans-serif; display: none; z-index: 45; animation: popIn 0.5s ease-out; letter-spacing: 4px; }
+        
+        /* 2D 콕핏 오버레이 및 초정밀 리얼 F1 스티어링 휠 */
+        #cockpit-overlay { position: absolute; bottom: -5%; left: -5%; width: 110%; height: 110%; background-image: url('image_32ecdd.jpg'); background-size: cover; background-position: center bottom; clip-path: polygon(0% 100%, 0% 50%, 20% 50%, 30% 60%, 40% 60%, 48% 50%, 49% 30%, 51% 30%, 52% 50%, 60% 60%, 70% 60%, 80% 50%, 100% 50%, 100% 100%); z-index: 5; pointer-events: none; transform-origin: center bottom; will-change: transform; opacity: 0.8; }
+        
+        /* 핸들 컨테이너 */
+        #steering-wheel-container { position: absolute; bottom: -40px; left: 50%; transform: translateX(-50%); width: 500px; height: 333px; z-index: 8; pointer-events: none; perspective: 500px; }
+        #steering-wheel { width: 100%; height: 100%; transform-origin: center 65%; will-change: transform; filter: drop-shadow(0 40px 30px rgba(0,0,0,0.9)); }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div id="cockpit-overlay"></div>
+
+        <!-- 속도계가 내장된 초정밀 F1 스티어링 휠 -->
+        <div id="steering-wheel-container">
+            <svg viewBox="0 0 600 400" id="steering-wheel" xmlns="http://www.w3.org/2000/svg">
+                <g transform="translate(0, 0)">
+                    <path d="M 160 80 L 440 80 C 470 80, 490 100, 490 130 L 490 270 C 490 300, 470 330, 430 340 L 380 350 L 220 350 L 170 340 C 130 330, 110 300, 110 270 L 110 130 C 110 100, 130 80, 160 80 Z" fill="#151515" stroke="#2c2c2c" stroke-width="4"/>
+                    <path d="M 160 80 C 120 80, 80 100, 80 150 L 80 270 C 80 320, 120 360, 160 360 C 180 360, 190 340, 190 320 C 190 250, 190 170, 190 110 C 190 90, 180 80, 160 80 Z" fill="#333333"/>
+                    <path d="M 440 80 C 480 80, 520 100, 520 150 L 520 270 C 520 320, 480 360, 440 360 C 420 360, 410 340, 410 320 C 410 250, 410 170, 410 110 C 410 90, 420 80, 440 80 Z" fill="#333333"/>
+                    <rect x="210" y="100" width="180" height="110" rx="8" fill="#050505" stroke="#333" stroke-width="3"/>
+                    
+                    <text x="310" y="180" fill="#fff" font-family="Teko, sans-serif" font-size="80" font-weight="bold" text-anchor="middle" id="wheel-speed-text">0</text>
+                    <text x="375" y="195" fill="#aaa" font-family="Jura, sans-serif" font-size="16" font-weight="bold" text-anchor="middle">KM/H</text>
+                    <text x="240" y="180" fill="#e74c3c" font-family="Teko, sans-serif" font-size="60" font-weight="bold" text-anchor="middle" id="wheel-gear-text">N</text>
+                    
+                    <g id="shift-leds">
+                        <circle cx="225" cy="85" r="5" fill="#111" class="led-g"/>
+                        <circle cx="240" cy="85" r="5" fill="#111" class="led-g"/>
+                        <circle cx="255" cy="85" r="5" fill="#111" class="led-g"/>
+                        <circle cx="270" cy="85" r="5" fill="#111" class="led-g"/>
+                        <circle cx="285" cy="85" r="5" fill="#111" class="led-g"/>
+                        <circle cx="300" cy="85" r="5" fill="#111" class="led-r"/>
+                        <circle cx="315" cy="85" r="5" fill="#111" class="led-r"/>
+                        <circle cx="330" cy="85" r="5" fill="#111" class="led-r"/>
+                        <circle cx="345" cy="85" r="5" fill="#111" class="led-r"/>
+                        <circle cx="360" cy="85" r="5" fill="#111" class="led-r"/>
+                        <circle cx="375" cy="85" r="5" fill="#111" class="led-b"/>
+                        <circle cx="390" cy="85" r="5" fill="#111" class="led-b"/>
+                        <circle cx="405" cy="85" r="5" fill="#111" class="led-b"/>
+                        <circle cx="420" cy="85" r="5" fill="#111" class="led-b"/>
+                        <circle cx="435" cy="85" r="5" fill="#111" class="led-b"/>
+                    </g>
+                    
+                    <circle cx="195" cy="130" r="3" fill="#e74c3c"/>
+                    <circle cx="195" cy="150" r="3" fill="#f1c40f"/>
+                    <circle cx="195" cy="170" r="3" fill="#3498db"/>
+                    <circle cx="405" cy="130" r="3" fill="#e74c3c"/>
+                    <circle cx="405" cy="150" r="3" fill="#f1c40f"/>
+                    <circle cx="405" cy="170" r="3" fill="#3498db"/>
+
+                    <circle cx="240" cy="270" r="28" fill="#111" stroke="#2ecc71" stroke-width="3"/>
+                    <line x1="240" y1="270" x2="225" y2="255" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+                    <circle cx="240" cy="270" r="10" fill="#222"/>
+                    <text x="240" y="230" fill="#fff" font-family="Arial" font-size="12" font-weight="bold" text-anchor="middle">DIFF IN</text>
+                    
+                    <circle cx="300" cy="285" r="35" fill="#111" stroke="#f1c40f" stroke-width="4"/>
+                    <path d="M 300 260 L 315 300 L 285 300 Z" fill="#e74c3c"/>
+                    <circle cx="300" cy="285" r="15" fill="#222"/>
+                    <text x="300" y="238" fill="#fff" font-family="Arial" font-size="14" font-weight="bold" text-anchor="middle">MFD</text>
+                    
+                    <circle cx="360" cy="270" r="28" fill="#111" stroke="#3498db" stroke-width="3"/>
+                    <line x1="360" y1="270" x2="375" y2="255" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+                    <circle cx="360" cy="270" r="10" fill="#222"/>
+                    <text x="360" y="230" fill="#fff" font-family="Arial" font-size="12" font-weight="bold" text-anchor="middle">TRQ</text>
+                    
+                    <rect x="180" y="150" width="15" height="40" rx="3" fill="#222" stroke="#555" stroke-width="2"/>
+                    <rect x="405" y="150" width="15" height="40" rx="3" fill="#222" stroke="#555" stroke-width="2"/>
+                    
+                    <circle cx="140" cy="120" r="18" fill="#222" stroke="#f1c40f" stroke-width="3"/>
+                    <text x="140" y="126" fill="#f1c40f" font-family="Arial" font-size="18" font-weight="bold" text-anchor="middle">N</text>
+                    
+                    <circle cx="460" cy="120" r="18" fill="#222" stroke="#f1c40f" stroke-width="3"/>
+                    <text x="460" y="126" fill="#f1c40f" font-family="Arial" font-size="18" font-weight="bold" text-anchor="middle">P</text>
+                    
+                    <circle cx="150" cy="180" r="10" fill="#e74c3c"/>
+                    <circle cx="150" cy="220" r="10" fill="#fff"/>
+                    <text x="130" y="184" fill="#fff" font-family="Arial" font-size="10" font-weight="bold">DRS</text>
+                    
+                    <circle cx="450" cy="180" r="10" fill="#3498db"/>
+                    <circle cx="450" cy="220" r="10" fill="#e67e22"/>
+                    <text x="468" y="184" fill="#fff" font-family="Arial" font-size="10" font-weight="bold">OT</text>
+                </g>
+            </svg>
+        </div>
+
+        <div id="countdown-container">
+            <div class="light-box"><div class="light" id="l1-1"></div><div class="light" id="l1-2"></div></div>
+            <div class="light-box"><div class="light" id="l2-1"></div><div class="light" id="l2-2"></div></div>
+            <div class="light-box"><div class="light" id="l3-1"></div><div class="light" id="l3-2"></div></div>
+            <div class="light-box"><div class="light" id="l4-1"></div><div class="light" id="l4-2"></div></div>
+            <div class="light-box"><div class="light" id="l5-1"></div><div class="light" id="l5-2"></div></div>
+        </div>
+        <div id="countdown-text">GO!</div>
+
+        <button id="restart-btn-ingame" onclick="location.reload()">RESTART RACE</button>
+        <div id="lucky-boost-msg">⚡ LUCKY BOOST REFILL! ⚡</div>
+
+        <div id="score-board">
+            <div class="score-title">LAP PROGRESS</div>
+            <div class="score-value" id="dist-text">0 M</div>
+        </div>
+        
+        <div id="rank-container">
+            <div class="rank-title">POSITION</div>
+            <div class="rank-value"><span id="rank-text">1</span> <span class="rank-total">/ 5</span></div>
+        </div>
+
+        <div id="live-leaderboard">
+            <div class="live-lb-title">LIVE STANDINGS</div>
+            <div id="live-lb-list"></div>
+        </div>
+
+        <div id="minimap-container">
+            <svg viewBox="0 0 100 100" id="minimap-svg">
+                <path id="minimap-path" d="" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+                <circle id="player-dot" cx="0" cy="0" r="4" fill="#fff" />
+            </svg>
+        </div>
+
+        <div id="turn-warning"></div>
+        <div id="status-msg"></div>
+        
+        <div id="boost-container">
+            <div id="boost-label">🔥 NITRO BOOST 🔥</div>
+            <div class="boost-bar-bg"><div id="boost-bar"></div></div>
+        </div>
+
+        <div id="pip-container">
+            <video id="video" autoplay playsinline muted></video>
+            <canvas id="pip-canvas" width="480" height="360"></canvas>
+            <div class="pip-label">HAND TRACKING</div>
+        </div>
+
+        <div id="damage-overlay"></div>
+    </div>
+
+    <div id="start-screen">
+        <h1>FORMULA VORTEX</h1>
+        <div class="subtitle">Ultimate Hand-Tracking Racing</div>
+        
+        <div class="settings-grid">
+            <div class="settings-col">
+                <h3>1. CHOOSE YOUR TEAM</h3>
+                <div class="select-container" id="team-selector">
+                    <div class="card team-card selected" data-team="ferrari">
+                        <div class="team-color-box" style="background: #cc0000;"></div>
+                        <div class="card-title">FERRARI</div>
+                        <div class="card-stats"><span>Speed: <span class="stat-val">350 km/h</span></span><span>Style: <span class="stat-val">Balanced</span></span></div>
+                    </div>
+                    <div class="card team-card" data-team="mercedes">
+                        <div class="team-color-box" style="background: #00d2be;"></div>
+                        <div class="card-title">MERCEDES</div>
+                        <div class="card-stats"><span>Speed: <span class="stat-val">340 km/h</span></span><span>Style: <span class="stat-val">High Accel</span></span></div>
+                    </div>
+                    <div class="card team-card" data-team="mclaren">
+                        <div class="team-color-box" style="background: #ff8700;"></div>
+                        <div class="card-title">MCLAREN</div>
+                        <div class="card-stats"><span>Speed: <span class="stat-val">355 km/h</span></span><span>Style: <span class="stat-val">Top Speed</span></span></div>
+                    </div>
+                    <div class="card team-card" data-team="redbull">
+                        <div class="team-color-box" style="background: #0600ef;"></div>
+                        <div class="card-title">RED BULL</div>
+                        <div class="card-stats"><span>Speed: <span class="stat-val">345 km/h</span></span><span>Style: <span class="stat-val">High Boost</span></span></div>
+                    </div>
+                    <div class="card team-card" data-team="renault">
+                        <div class="team-color-box" style="background: #ffd700;"></div>
+                        <div class="card-title">RENAULT</div>
+                        <div class="card-stats"><span>Speed: <span class="stat-val">348 km/h</span></span><span>Style: <span class="stat-val">Corner Grip</span></span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-col">
+                <h3>2. CHOOSE COURSE</h3>
+                <div class="select-container" id="track-selector">
+                    <div class="card track-card selected" data-track="balanced">
+                        <div class="track-svg-container">
+                            <svg viewBox="0 0 100 100" class="track-svg"><path d="" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        </div>
+                        <div class="card-title">VORTEX CIRCUIT</div>
+                        <div class="card-stats"><span>Difficulty: <span class="stat-val" style="color:#f1c40f">NORMAL</span></span></div>
+                    </div>
+                    <div class="card track-card" data-track="highspeed">
+                        <div class="track-svg-container">
+                            <svg viewBox="0 0 100 100" class="track-svg"><path d="" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        </div>
+                        <div class="card-title">AERO RING</div>
+                        <div class="card-stats"><span>Difficulty: <span class="stat-val" style="color:#2ecc71">EASY</span></span></div>
+                    </div>
+                    <div class="card track-card" data-track="technical" style="grid-column: span 2;">
+                        <div class="track-svg-container">
+                            <svg viewBox="0 0 100 100" class="track-svg"><path d="" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        </div>
+                        <div class="card-title">NEON HAIRPIN</div>
+                        <div class="card-stats"><span>Difficulty: <span class="stat-val" style="color:#e74c3c">HARD</span></span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="instructions">
+            <p>✋ <span class="highlight">조향(Steering):</span> 허공에서 <b>양손</b>을 쥐고 핸들처럼 돌려 방향을 트세요.</p>
+            <p>🔼 <span class="highlight">가속/제동:</span> 양손을 화면 위로 올리면 엑셀, <b>아래로 확 내리면 브레이크!</b></p>
+        </div>
+        <button id="start-btn">GRID START</button>
+    </div>
+
+    <div id="finish-overlay">
+        <div class="flag-container">
+            <div class="flag-wrapper left"><div class="flag-pole"></div><div class="flag"></div></div>
+            <div class="flag-wrapper right"><div class="flag-pole"></div><div class="flag"></div></div>
+        </div>
+        
+        <div class="leaderboard-card">
+            <div class="lb-header">
+                <h2>F1 <span>OFFICIAL LEADERBOARD</span></h2>
+            </div>
+            <div class="lb-tabs">
+                <div class="lb-tab active">드라이버 순위</div>
+                <div class="lb-tab">컨스트럭터</div>
+            </div>
+            <div class="lb-body">
+                <div class="lb-season-title">2026 시즌 결산</div>
+                <table class="lb-table">
+                    <thead>
+                        <tr>
+                            <th>순위</th>
+                            <th>드라이버</th>
+                            <th>점수</th>
+                            <th>승리</th>
+                            <th>포디움</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboard-tbody">
+                        <!-- 동적으로 생성될 테이블 내용 -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <button onclick="location.reload()" style="z-index: 2; margin-top: 10px;">PLAY AGAIN</button>
+    </div>
+
+    <div id="loading-screen">
+        <div id="loading-text">GENERATING WORLD...</div>
+        <div class="progress-bar-container"><div id="progress-bar"></div></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/ImprovedNoise.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/hands.js" crossorigin="anonymous"></script>
+
+    <script>
+        const startBtn = document.getElementById('start-btn');
+        const startScreen = document.getElementById('start-screen');
+        const loadingScreen = document.getElementById('loading-screen');
+        const progressBar = document.getElementById('progress-bar');
+        const distText = document.getElementById('dist-text');
+        const rankText = document.getElementById('rank-text');
+        const statusMsg = document.getElementById('status-msg');
+        const turnWarning = document.getElementById('turn-warning');
+        const boostBar = document.getElementById('boost-bar');
+        const boostLabel = document.getElementById('boost-label');
+        const damageOverlay = document.getElementById('damage-overlay');
+        const finishOverlay = document.getElementById('finish-overlay');
+        const leaderboardTbody = document.getElementById('leaderboard-tbody'); 
+        const cockpitOverlay = document.getElementById('cockpit-overlay');
+        
+        const steeringWheel = document.getElementById('steering-wheel');
+        const speedoText = document.getElementById('wheel-speed-text'); 
+        const gearText = document.getElementById('wheel-gear-text'); 
+        
+        const videoEl = document.getElementById('video');
+        const pipCanvas = document.getElementById('pip-canvas');
+        const ctx = pipCanvas.getContext('2d');
+
+        // ==========================================
+        // 0. 데이터 딕셔너리
+        // ==========================================
+        const TEAM_DATA = {
+            ferrari:  { name: "FERRARI", driver: "C. 르클레르", flag: "🇲🇨", basePts: 49, baseWins: 0, basePod: 2, color: 0xcc0000, secondary: 0x000000, maxSpeed: 97, accel: 1.0, uiColor: '#e74c3c' }, 
+            mercedes: { name: "MERCEDES", driver: "G. 러셀", flag: "🇬🇧", basePts: 63, baseWins: 1, basePod: 2, color: 0x00d2be, secondary: 0x111111, maxSpeed: 94, accel: 1.25, uiColor: '#00d2be' }, 
+            mclaren:  { name: "MCLAREN", driver: "L. 노리스", flag: "🇬🇧", basePts: 25, baseWins: 0, basePod: 0, color: 0xff8700, secondary: 0x000000, maxSpeed: 98.6, accel: 0.95, uiColor: '#ff8700' },
+            redbull:  { name: "RED BULL", driver: "M. 베르스타펜", flag: "🇳🇱", basePts: 85, baseWins: 3, basePod: 4, color: 0x0600ef, secondary: 0xffff00, maxSpeed: 95.8, accel: 1.1, uiColor: '#0600ef' },
+            renault:  { name: "RENAULT", driver: "F. 알론소", flag: "🇪🇸", basePts: 72, baseWins: 2, basePod: 3, color: 0xffd700, secondary: 0x000000, maxSpeed: 96, accel: 1.15, uiColor: '#f1c40f' }
+        };
+        const PTS_SYSTEM = [25, 18, 15, 12, 10]; 
+        
+        // [수정] 헤어핀 시각적 곡률과 길이를 부드러운 F1 스타일로 감소하여 안정성 향상
+        const TRACK_DICTIONARY = {
+            balanced: [
+                { len: 1000, curve: 0 }, { len: 800, curve: 1.2 }, { len: 600, curve: 0 }, { len: 800, curve: -1.5 },  
+                { len: 800, curve: 0 },
+                { len: 350, curve: 2.5 }, 
+                { len: 800, curve: 0 }, { len: 900, curve: 1.8 }, { len: 500, curve: -0.8 }, { len: 800, curve: -1.5 },  
+                { len: 1200, curve: 0 }, { len: 700, curve: 1.5 }, { len: 400, curve: -1.0 }
+            ],
+            highspeed: [
+                { len: 2000, curve: 0 }, { len: 1000, curve: 0.8 }, { len: 1500, curve: 0 }, 
+                { len: 400, curve: -2.5 }, 
+                { len: 1500, curve: 0 }, { len: 1200, curve: -1.0 },
+                { len: 1000, curve: 0 }, { len: 800, curve: 0.5 }, { len: 1000, curve: 0 }
+            ],
+            technical: [
+                { len: 500, curve: 0 }, { len: 400, curve: 2.2 }, { len: 300, curve: -2.0 }, { len: 600, curve: 0 },
+                { len: 500, curve: 2.5 }, { len: 300, curve: 0 },
+                { len: 350, curve: 2.8 }, 
+                { len: 300, curve: 0 }, { len: 400, curve: -2.2 }, { len: 400, curve: -1.8 }, { len: 500, curve: 0 },
+                { len: 600, curve: 2.0 }, { len: 400, curve: 1.8 }, { len: 300, curve: 0 }
+            ]
+        };
+
+        function generatePathFromTrack(data) {
+            let cx = 0, cy = 0;
+            let angle = -Math.PI / 2;
+            let points = [];
+            data.forEach(seg => {
+                let steps = Math.floor(seg.len / 50);
+                for(let i=0; i<steps; i++) {
+                    angle -= (seg.curve * 0.03); 
+                    cx += Math.cos(angle) * 50;
+                    cy += Math.sin(angle) * 50;
+                    points.push({x: cx, y: cy});
+                }
+            });
+            let minX = Math.min(...points.map(p=>p.x)), maxX = Math.max(...points.map(p=>p.x));
+            let minY = Math.min(...points.map(p=>p.y)), maxY = Math.max(...points.map(p=>p.y));
+            let scale = 80 / Math.max(maxX - minX, maxY - minY);
+            let offsetX = 50 - ((maxX + minX) / 2) * scale;
+            let offsetY = 50 - ((maxY + minY) / 2) * scale;
+            
+            let d = `M ${points[0].x * scale + offsetX} ${points[0].y * scale + offsetY}`;
+            for(let i=1; i<points.length; i++) {
+                d += ` L ${points[i].x * scale + offsetX} ${points[i].y * scale + offsetY}`;
+            }
+            d += " Z";
+            return d;
+        }
+
+        document.querySelector('.track-card[data-track="balanced"] svg path').setAttribute('d', generatePathFromTrack(TRACK_DICTIONARY.balanced));
+        document.querySelector('.track-card[data-track="highspeed"] svg path').setAttribute('d', generatePathFromTrack(TRACK_DICTIONARY.highspeed));
+        document.querySelector('.track-card[data-track="technical"] svg path').setAttribute('d', generatePathFromTrack(TRACK_DICTIONARY.technical));
+
+        let selectedTeamId = 'ferrari';
+        let teamSpecs = TEAM_DATA[selectedTeamId];
+        let selectedTrackId = 'balanced';
+        
+        let trackData = [];
+        let totalTrackLength = 0;
+
+        const teamCards = document.querySelectorAll('.team-card');
+        teamCards.forEach(card => {
+            card.addEventListener('click', () => {
+                teamCards.forEach(c => c.classList.remove('selected'));
+                card.classList.add('selected');
+                selectedTeamId = card.getAttribute('data-team');
+                teamSpecs = TEAM_DATA[selectedTeamId];
+                
+                document.querySelector('.instructions').style.borderLeftColor = teamSpecs.uiColor;
+                document.querySelector('.instructions').style.borderRightColor = teamSpecs.uiColor;
+                document.getElementById('live-leaderboard').style.borderLeftColor = teamSpecs.uiColor;
+                document.getElementById('rank-container').style.borderRightColor = teamSpecs.uiColor;
+                startBtn.style.borderColor = teamSpecs.uiColor;
+                startBtn.onmouseover = () => { startBtn.style.background = teamSpecs.uiColor; startBtn.style.color = '#fff'; };
+                startBtn.onmouseout = () => { startBtn.style.background = 'transparent'; startBtn.style.color = '#fff'; };
+            });
+        });
+
+        const trackCards = document.querySelectorAll('.track-card');
+        trackCards.forEach(card => {
+            card.addEventListener('click', () => {
+                trackCards.forEach(c => c.classList.remove('selected'));
+                card.classList.add('selected');
+                selectedTrackId = card.getAttribute('data-track');
+            });
+        });
+
+        let isPlaying = false;
+        let isGameOver = false; 
+        let isCountingDown = false;
+        let raceStarted = false;
+
+        let distance = 0; 
+        let speed = 0; 
+        let acceleration = 0;
+        let isBraking = false;
+        
+        let carX = 0;
+        let steeringAngle = 0; 
+        let targetSteeringAngle = 0;
+        let carYaw = 0; 
+        
+        let boostAmount = 100;
+        let isBoosting = false;
+        let boostCooldown = 0; 
+        let currentGrip = 1.0; 
+        
+        const trackWidth = 14; 
+        const trackLimit = 12.0; 
+        const aiCars = [];
+        const trackDecorations = [];
+        let playerCar = null; 
+        let startLineMesh = null; 
+        let finishLineGroup = null; 
+        
+        let audioCtx, engOsc1, engOsc2, engGain, windNoise, windGain;
+        let screechOsc, screechGain;
+        let speedParticles; 
+        let trees = []; 
+
+        function setupTrack() {
+            trackData = TRACK_DICTIONARY[selectedTrackId];
+            totalTrackLength = trackData.reduce((sum, s) => sum + s.len, 0); 
+            
+            const pathString = generatePathFromTrack(trackData);
+            document.getElementById('minimap-path').setAttribute('d', pathString);
+            
+            document.querySelectorAll('.ai-dot').forEach(e => e.remove());
+        }
+
+        function renderMinimap() {
+            const pathEl = document.getElementById('minimap-path');
+            const totalLen = pathEl.getTotalLength();
+            if (totalLen === 0) return;
+
+            let pRatio = Math.max(0, Math.min(1, (distance % totalTrackLength) / totalTrackLength));
+            let pt = pathEl.getPointAtLength(pRatio * totalLen);
+            const playerDot = document.getElementById('player-dot');
+            playerDot.setAttribute('cx', pt.x);
+            playerDot.setAttribute('cy', pt.y);
+            playerDot.setAttribute('fill', teamSpecs.uiColor);
+            playerDot.style.filter = `drop-shadow(0 0 4px ${teamSpecs.uiColor})`;
+
+            aiCars.forEach((ai, i) => {
+                let aiDot = document.getElementById('ai-dot-' + i);
+                if (!aiDot) {
+                    aiDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    aiDot.setAttribute('id', 'ai-dot-' + i);
+                    aiDot.setAttribute('r', '2.5');
+                    aiDot.setAttribute('fill', ai.userData.uiColor); 
+                    aiDot.classList.add('ai-dot');
+                    document.getElementById('minimap-svg').appendChild(aiDot);
+                }
+                let aiRatio = Math.max(0, Math.min(1, (ai.userData.distance % totalTrackLength) / totalTrackLength));
+                let aiPt = pathEl.getPointAtLength(aiRatio * totalLen);
+                aiDot.setAttribute('cx', aiPt.x);
+                aiDot.setAttribute('cy', aiPt.y);
+            });
+        }
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0xaaccff, 0.0015); 
+
+        function createSky() {
+            const canvas = document.createElement('canvas'); canvas.width = 2; canvas.height = 512;
+            const context = canvas.getContext('2d');
+            const grad = context.createLinearGradient(0, 0, 0, 512);
+            grad.addColorStop(0, '#1a3a5a'); grad.addColorStop(0.4, '#87ceeb'); 
+            grad.addColorStop(0.5, '#aaccff'); 
+            grad.addColorStop(1, '#222222'); 
+            context.fillStyle = grad; context.fillRect(0, 0, 2, 512);
+            const tex = new THREE.CanvasTexture(canvas); tex.mapping = THREE.EquirectangularReflectionMapping;
+            scene.background = tex; scene.environment = tex; 
+        }
+        createSky();
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        scene.add(camera);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); 
+        renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        document.body.appendChild(renderer.domElement);
+
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444455, 0.6); scene.add(hemiLight);
+        const sunLight = new THREE.DirectionalLight(0xffffee, 2.0); sunLight.position.set(100, 150, 50); sunLight.castShadow = true;
+        sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 400; sunLight.shadow.camera.left = -60; sunLight.shadow.camera.right = 60; sunLight.shadow.camera.top = 60; sunLight.shadow.camera.bottom = -60;
+        scene.add(sunLight);
+
+        const curveUniform = { value: 0.0 };
+        let trackCurve = 0; let targetTrackCurve = 0;
+        
+        function applyCurvature(material) {
+            material.onBeforeCompile = (shader) => {
+                shader.uniforms.trackCurve = curveUniform;
+                shader.vertexShader = `
+                    uniform float trackCurve;
+                    ${shader.vertexShader}
+                `.replace(`#include <project_vertex>`, `
+                    #include <project_vertex>
+                    float zDist = mvPosition.z;
+                    // [수정] 90도 벽처럼 꺾이는 현상을 막아 시야 왜곡 안정화
+                    mvPosition.x -= trackCurve * zDist * zDist * 0.00015; 
+                    gl_Position = projectionMatrix * mvPosition;
+                `);
+            };
+            return material;
+        }
+
+        function createAsphalt() {
+            const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512; const c = canvas.getContext('2d');
+            c.fillStyle = '#222224'; c.fillRect(0,0,512,512); 
+            for(let i=0; i<40000; i++) { c.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.6)'; c.fillRect(Math.random()*512, Math.random()*512, 2, 2); }
+            c.fillStyle = 'rgba(0,0,0,0.15)'; 
+            c.fillRect(100, 0, 60, 512); c.fillRect(352, 0, 60, 512);
+            const tex = new THREE.CanvasTexture(canvas); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); return tex;
+        }
+        const asphaltTex = createAsphalt(); asphaltTex.repeat.set(2, 60);
+        const roadMat = applyCurvature(new THREE.MeshStandardMaterial({ map: asphaltTex, roughnessMap: asphaltTex, roughness: 0.8, metalness: 0.1 }));
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(trackWidth * 2, 2000, 1, 100), roadMat); road.rotation.x = -Math.PI / 2; road.receiveShadow = true; scene.add(road);
+
+        const edgeGeo = new THREE.PlaneGeometry(0.5, 2000, 1, 100);
+        const edgeMat = applyCurvature(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        [-13.5, 13.5].forEach(x => {
+            const edge = new THREE.Mesh(edgeGeo, edgeMat); edge.rotation.x = -Math.PI / 2; edge.position.set(x, 0.02, 0); scene.add(edge);
+        });
+
+        function createCheckerMat() {
+            const gridCanvas = document.createElement('canvas'); gridCanvas.width = 1024; gridCanvas.height = 256; const gCtx = gridCanvas.getContext('2d');
+            gCtx.fillStyle = '#fff'; gCtx.fillRect(0,0,1024,256);
+            for(let i=0; i<1024; i+=64) { for(let j=0; j<256; j+=64) { if((i/64 + j/64) % 2 === 0) { gCtx.fillStyle = '#111'; gCtx.fillRect(i,j,64,64); } } }
+            const gridTex = new THREE.CanvasTexture(gridCanvas); gridTex.wrapS = gridTex.wrapT = THREE.RepeatWrapping; gridTex.repeat.set(6, 1);
+            return applyCurvature(new THREE.MeshBasicMaterial({ map: gridTex }));
+        }
+
+        startLineMesh = new THREE.Mesh(new THREE.PlaneGeometry(trackWidth*2, 4), createCheckerMat());
+        startLineMesh.rotation.x = -Math.PI/2; startLineMesh.position.y = 0.03;
+        scene.add(startLineMesh);
+
+        finishLineGroup = new THREE.Group();
+        const finishGround = new THREE.Mesh(new THREE.PlaneGeometry(trackWidth*2, 4), createCheckerMat());
+        finishGround.rotation.x = -Math.PI/2; finishGround.position.y = 0.04;
+        finishLineGroup.add(finishGround);
+
+        const bannerCanvas = document.createElement('canvas'); bannerCanvas.width = 1024; bannerCanvas.height = 256; const bc = bannerCanvas.getContext('2d');
+        bc.fillStyle = '#111'; bc.fillRect(0,0,1024,256); bc.fillStyle = '#fff'; bc.font = 'bold 150px Arial'; bc.textAlign = 'center'; bc.fillText('FINISH LINE', 512, 180);
+        const bannerTex = new THREE.CanvasTexture(bannerCanvas); const bannerMat = applyCurvature(new THREE.MeshBasicMaterial({ map: bannerTex }));
+        const bannerMesh = new THREE.Mesh(new THREE.PlaneGeometry(33, 5), bannerMat); bannerMesh.position.set(0, 8, 0); 
+        finishLineGroup.add(bannerMesh);
+
+        const railGeo = new THREE.CylinderGeometry(0.1, 0.1, 40, 4); const railMat = applyCurvature(new THREE.MeshStandardMaterial({ color: 0xaaaaaa, metalness: 0.9, roughness: 0.4 }));
+        const pillarGeo = new THREE.CylinderGeometry(0.5, 0.5, 10);
+        const pL = new THREE.Mesh(pillarGeo, railMat); pL.position.set(-16.5, 5, 0);
+        const pR = new THREE.Mesh(pillarGeo, railMat); pR.position.set(16.5, 5, 0);
+        finishLineGroup.add(pL, pR);
+        finishLineGroup.position.z = 1000;
+        scene.add(finishLineGroup);
+
+        function createCurb() {
+            const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 256; const c = canvas.getContext('2d');
+            c.fillStyle = '#fff'; c.fillRect(0,0,64,128); c.fillStyle = '#e74c3c'; c.fillRect(0,128,64,128);
+            const tex = new THREE.CanvasTexture(canvas); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; return tex;
+        }
+        const curbTex = createCurb(); curbTex.repeat.set(1, 100);
+        const curbMat = applyCurvature(new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.9 }));
+        [-15, 15].forEach(x => {
+            const curb = new THREE.Mesh(new THREE.PlaneGeometry(2, 2000, 1, 100), curbMat); curb.rotation.x = -Math.PI / 2; curb.position.set(x, 0.03, 0); scene.add(curb);
+        });
+
+        function createWallMat() {
+            const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 128; const c = canvas.getContext('2d');
+            c.fillStyle = '#d0d0d0'; c.fillRect(0,0,512,128); 
+            c.fillStyle = '#e74c3c'; c.fillRect(0, 0, 512, 15); c.fillRect(0, 113, 512, 15); 
+            c.fillStyle = '#111'; c.font = 'bold 70px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+            c.fillText('FORMULA VORTEX', 256, 64);
+            const tex = new THREE.CanvasTexture(canvas); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(100, 1);
+            return applyCurvature(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
+        }
+        const wallMat = createWallMat();
+        const wallGeo = new THREE.BoxGeometry(1, 4, 2000, 1, 1, 100);
+        const wallL = new THREE.Mesh(wallGeo, wallMat); wallL.position.set(-16.5, 2, 0); scene.add(wallL);
+        const wallR = new THREE.Mesh(wallGeo, wallMat); wallR.position.set(16.5, 2, 0); scene.add(wallR);
+
+        const grassMat = applyCurvature(new THREE.MeshLambertMaterial({ color: 0x1c3a1c }));
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(1500, 2000, 10, 100), grassMat); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.1; scene.add(ground);
+
+        const treeGeo = new THREE.ConeGeometry(2.5, 8, 8);
+        const treeMat = applyCurvature(new THREE.MeshLambertMaterial({ color: 0x112810 }));
+        const trunkGeo = new THREE.CylinderGeometry(0.5, 0.5, 2);
+        const trunkMat = applyCurvature(new THREE.MeshLambertMaterial({ color: 0x301c0c }));
+
+        for(let i=0; i<150; i++) {
+            const tree = new THREE.Group();
+            const top = new THREE.Mesh(treeGeo, treeMat); top.position.y = 5; top.castShadow = true;
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat); trunk.position.y = 1; trunk.castShadow = true;
+            tree.add(top, trunk);
+            
+            const side = Math.random() > 0.5 ? 1 : -1;
+            const x = side * (20 + Math.random() * 50); 
+            const z = -Math.random() * 2000;
+            tree.position.set(x, 0, z);
+            scene.add(tree);
+            trees.push(tree);
+        }
+
+        const postGeo = new THREE.BoxGeometry(0.1, 1.5, 0.1);
+        function spawnDecor(zPos) {
+            const group = new THREE.Group();
+            [-16.5, 16.5].forEach((x, idx) => {
+                const r1 = new THREE.Mesh(railGeo, railMat); r1.rotation.x = Math.PI/2; r1.position.set(x, 4.3, 0); group.add(r1);
+                const r2 = new THREE.Mesh(railGeo, railMat); r2.rotation.x = Math.PI/2; r2.position.set(x, 4.8, 0); group.add(r2);
+                for(let i=-20; i<=20; i+=5) { const post = new THREE.Mesh(postGeo, railMat); post.position.set(x, 4.5, i); group.add(post); }
+                if(Math.random() > 0.6) {
+                    const banner = new THREE.Mesh(new THREE.PlaneGeometry(12, 1.5), applyCurvature(new THREE.MeshBasicMaterial({ color: Math.random()>0.5?0x0033cc:0xe67e22 })));
+                    banner.position.set(x + (idx===0?0.2:-0.2), 2.5, 0); banner.rotation.y = idx===0 ? Math.PI/2 : -Math.PI/2; group.add(banner);
+                }
+            });
+            group.position.z = zPos; scene.add(group); trackDecorations.push(group);
+        }
+        for(let i=0; i<55; i++) spawnDecor(-i * 40);
+
+        const pGeo = new THREE.BufferGeometry(); const pPos = new Float32Array(600 * 3);
+        for(let i=0; i<600; i++) { pPos[i*3] = (Math.random()-0.5)*30; pPos[i*3+1] = Math.random()*10; pPos[i*3+2] = (Math.random()-0.5)*400; }
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+        speedParticles = new THREE.Points(pGeo, applyCurvature(new THREE.PointsMaterial({ color: 0xffffff, size: 0.08, transparent: true, opacity: 0.4 })));
+        scene.add(speedParticles);
+
+        // ==========================================
+        // 3. 초정밀 AAA F1 머신 렌더링
+        // ==========================================
+        function createF1Car(teamId, isPlayer = false) {
+            const spec = TEAM_DATA[teamId];
+            const group = new THREE.Group();
+            
+            const paintMat = applyCurvature(new THREE.MeshPhysicalMaterial({ color: spec.color, metalness: 0.8, roughness: 0.2, clearcoat: 1.0, clearcoatRoughness: 0.1 }));
+            const carbonMat = applyCurvature(new THREE.MeshPhysicalMaterial({ color: 0x111111, metalness: 0.5, roughness: 0.6, clearcoat: 0.2 }));
+            const accentMat = applyCurvature(new THREE.MeshPhysicalMaterial({ color: spec.secondary, metalness: 0.7, roughness: 0.3 }));
+
+            const chassisShape = new THREE.Shape();
+            chassisShape.moveTo(-0.6, 0.15); chassisShape.lineTo(3.8, 0.15); chassisShape.lineTo(3.8, 0.8);  
+            chassisShape.lineTo(1.5, 0.95); chassisShape.lineTo(0.5, 0.6); chassisShape.lineTo(0.0, 0.45); chassisShape.lineTo(-0.6, 0.25);
+            
+            let chassisDepth = 1.1; let sidepodWidth = 2.6; let wingW = 3.6;
+            if(teamId === 'mercedes') sidepodWidth = 1.8; 
+            if(teamId === 'audi') chassisDepth = 1.3;     
+            if(teamId === 'mclaren') wingW = 4.0;         
+
+            const chassisGeo = new THREE.ExtrudeGeometry(chassisShape, { depth: chassisDepth, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.1 }); chassisGeo.center();
+            const chassis = new THREE.Mesh(chassisGeo, paintMat); chassis.rotation.y = Math.PI / 2; chassis.position.set(0, 0.5, 0); chassis.castShadow = true; chassis.receiveShadow = true; group.add(chassis);
+
+            const fwMain = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.05, 0.8), accentMat); fwMain.position.set(0, 0.2, -3.2); fwMain.castShadow = true; group.add(fwMain);
+            const fwFlap = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.05, 0.4), paintMat); fwFlap.position.set(0, 0.3, -3.4); fwFlap.rotation.x = Math.PI/12; group.add(fwFlap);
+            const fwSideL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 1.0), carbonMat); fwSideL.position.set(-1.9, 0.35, -3.2); group.add(fwSideL);
+            const fwSideR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 1.0), carbonMat); fwSideR.position.set(1.9, 0.35, -3.2); group.add(fwSideR);
+
+            const rwMain = new THREE.Mesh(new THREE.BoxGeometry(wingW, 0.1, 0.8), accentMat); rwMain.position.set(0, 1.2, 2.5); rwMain.rotation.x = -Math.PI/16; rwMain.castShadow = true; group.add(rwMain);
+            const rwSideL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 1.0), carbonMat); rwSideL.position.set(-wingW/2, 0.9, 2.5); group.add(rwSideL);
+            const rwSideR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 1.0), carbonMat); rwSideR.position.set(wingW/2, 0.9, 2.5); group.add(rwSideR);
+
+            const halo = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.04, 8, 24, Math.PI), carbonMat); halo.rotation.x = Math.PI / 2; halo.position.set(0, 0.9, 0.2); group.add(halo);
+
+            const sidepod = new THREE.Mesh(new THREE.BoxGeometry(sidepodWidth, 0.5, 2.5), paintMat); sidepod.position.set(0, 0.45, 0.5); sidepod.castShadow = true; group.add(sidepod);
+
+            const tireMat = applyCurvature(new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 })); 
+            const rimMat = applyCurvature(new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8 }));
+            const brakeDiscMat = applyCurvature(new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xff3300, emissiveIntensity: 0 })); 
+            
+            const wheels = [];
+            const brakeDiscs = [];
+            const wheelPos = [[-1.9, 0.7, 1.8], [1.9, 0.7, 1.8], [-1.9, 0.7, -2.2], [1.9, 0.7, -2.2]];
+            
+            wheelPos.forEach((pos, idx) => {
+                const wGroup = new THREE.Group(); wGroup.position.set(...pos);
+                
+                const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.8, 32), tireMat); tire.rotation.z = Math.PI/2; tire.castShadow = true; wGroup.add(tire);
+                const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.82, 12), rimMat); rim.rotation.z = Math.PI/2; wGroup.add(rim);
+                
+                const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.75, 24), brakeDiscMat);
+                disc.rotation.z = Math.PI/2; wGroup.add(disc);
+                brakeDiscs.push(disc);
+
+                const arm1 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3), carbonMat); arm1.rotation.z = Math.PI/2; arm1.rotation.y = Math.PI/8; arm1.position.set(pos[0]>0 ? -0.65 : 0.65, 0.1, 0.2); wGroup.add(arm1);
+                const arm2 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3), carbonMat); arm2.rotation.z = Math.PI/2; arm2.rotation.y = -Math.PI/8; arm2.position.set(pos[0]>0 ? -0.65 : 0.65, 0.1, -0.2); wGroup.add(arm2);
+
+                group.add(wGroup);
+                wheels.push({ mesh: wGroup, isFront: idx > 1 });
+            });
+            group.userData.wheels = wheels;
+            group.userData.brakeDiscs = brakeDiscs;
+
+            const shadowTex = document.createElement('canvas'); shadowTex.width = 128; shadowTex.height = 256; const sCtx = shadowTex.getContext('2d');
+            const sGrad = sCtx.createRadialGradient(64, 128, 0, 64, 128, 128); sGrad.addColorStop(0, 'rgba(0,0,0,0.8)'); sGrad.addColorStop(1, 'rgba(0,0,0,0)'); sCtx.fillStyle = sGrad; sCtx.fillRect(0,0,128,256);
+            const dropShadow = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 8.0), applyCurvature(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shadowTex), transparent: true, depthWrite: false }))); dropShadow.rotation.x = -Math.PI/2; dropShadow.position.set(0, 0.06, 0); group.add(dropShadow);
+
+            const tailLight = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), applyCurvature(new THREE.MeshBasicMaterial({ color: 0x330000 }))); tailLight.position.set(0, 0.4, 2.9); tailLight.rotation.y = Math.PI; group.userData.tailLight = tailLight; group.add(tailLight);
+
+            if (isPlayer) {
+                const flareGeo = new THREE.CylinderGeometry(0.1, 0.8, 2.0, 16); const flareMat = applyCurvature(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }));
+                const flareL = new THREE.Mesh(flareGeo, flareMat); flareL.rotation.x = Math.PI/2; flareL.position.set(-1.0, 0.5, 3.5); group.add(flareL);
+                const flareR = new THREE.Mesh(flareGeo, flareMat); flareR.rotation.x = Math.PI/2; flareR.position.set(1.0, 0.5, 3.5); group.add(flareR);
+                group.userData.boostFlares = [flareL, flareR];
+            }
+
+            return group;
+        }
+
+        window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+        // ==========================================
+        // 4. 오디오 시스템
+        // ==========================================
+        function initAudio() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            engOsc1 = audioCtx.createOscillator(); engOsc1.type = 'sawtooth'; engOsc2 = audioCtx.createOscillator(); engOsc2.type = 'square';
+            engGain = audioCtx.createGain(); engGain.gain.value = 0;
+            const engFilter = audioCtx.createBiquadFilter(); engFilter.type = 'lowpass'; engFilter.frequency.value = 1000;
+            engOsc1.connect(engFilter); engOsc2.connect(engFilter); engFilter.connect(engGain); engGain.connect(audioCtx.destination);
+            engOsc1.start(); engOsc2.start();
+
+            screechOsc = audioCtx.createOscillator(); screechOsc.type = 'triangle';
+            screechGain = audioCtx.createGain(); screechGain.gain.value = 0;
+            screechOsc.connect(screechGain); screechGain.connect(audioCtx.destination);
+            screechOsc.start();
+
+            const bufferSize = audioCtx.sampleRate * 2; const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate); const output = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+            windNoise = audioCtx.createBufferSource(); windNoise.buffer = noiseBuffer; windNoise.loop = true;
+            const windFilter = audioCtx.createBiquadFilter(); windFilter.type = 'bandpass'; windFilter.frequency.value = 500;
+            windGain = audioCtx.createGain(); windGain.gain.value = 0;
+            windNoise.connect(windFilter); windFilter.connect(windGain); windGain.connect(audioCtx.destination);
+            windNoise.start();
+        }
+
+        function updateAudio() {
+            if (!audioCtx || !isPlaying) return;
+            const speedRatio = Math.max(0, speed / (teamSpecs.maxSpeed || 85));
+            const pitch = 150 + (speedRatio * 600) + (acceleration > 0 ? 150 : 0);
+            engOsc1.frequency.setTargetAtTime(pitch, audioCtx.currentTime, 0.1); engOsc2.frequency.setTargetAtTime(pitch * 0.5, audioCtx.currentTime, 0.1); 
+            
+            let targetVol = 0.1 + (acceleration > 0 ? 0.1 : 0);
+            if (isBoosting) targetVol = 0.4;
+            if (isCountingDown) targetVol = 0.3 + (acceleration > 0 ? 0.2 : 0); 
+
+            engGain.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.1);
+            windGain.gain.setTargetAtTime(Math.pow(speedRatio, 2) * 0.5, audioCtx.currentTime, 0.2);
+
+            let slip = 1.0 - currentGrip; 
+            let screechVol = 0;
+            if (slip > 0.05 && speed > 25) {
+                screechVol = slip * 0.8;
+                screechOsc.frequency.setTargetAtTime(600 + speed * 5 + Math.random()*200, audioCtx.currentTime, 0.1);
+            }
+            screechGain.gain.setTargetAtTime(screechVol, audioCtx.currentTime, 0.1);
+        }
+
+        // ==========================================
+        // 5. 카운트다운 로직
+        // ==========================================
+        function startCountdown() {
+            document.getElementById('countdown-container').style.display = 'flex';
+            let step = 0;
+            let lights1 = [document.getElementById('l1-1'), document.getElementById('l2-1'), document.getElementById('l3-1'), document.getElementById('l4-1'), document.getElementById('l5-1')];
+            let lights2 = [document.getElementById('l1-2'), document.getElementById('l2-2'), document.getElementById('l3-2'), document.getElementById('l4-2'), document.getElementById('l5-2')];
+
+            let interval = setInterval(() => {
+                if (step < 5) {
+                    lights1[step].classList.add('red');
+                    lights2[step].classList.add('red');
+                    step++;
+                } else if (step === 5) {
+                    lights1.forEach(l => { l.classList.remove('red'); l.classList.add('green'); });
+                    lights2.forEach(l => { l.classList.remove('red'); l.classList.add('green'); });
+                    const cdText = document.getElementById('countdown-text');
+                    cdText.innerText = "GO!";
+                    cdText.style.display = 'block';
+                    
+                    isCountingDown = false;
+                    raceStarted = true;
+                    step++;
+                } else if (step === 6) {
+                    document.getElementById('countdown-container').style.display = 'none';
+                    document.getElementById('countdown-text').style.display = 'none';
+                    clearInterval(interval);
+                }
+            }, 1000);
+        }
+
+        // ==========================================
+        // 6. MediaPipe 핸드 트래킹 및 제스처 맵핑
+        // ==========================================
+        const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/${file}` });
+        hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+        hands.onResults(onResults);
+
+        function onResults(results) {
+            ctx.save(); ctx.clearRect(0, 0, pipCanvas.width, pipCanvas.height); ctx.drawImage(results.image, 0, 0, pipCanvas.width, pipCanvas.height);
+            acceleration = -0.5; isBraking = false; isBoosting = false; targetSteeringAngle = 0;
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length === 2) {
+                results.multiHandLandmarks.forEach((lm) => { window.drawConnectors(ctx, lm, window.HAND_CONNECTIONS, {color: '#ffffff', lineWidth: 2}); window.drawLandmarks(ctx, lm, {color: teamSpecs.uiColor, lineWidth: 1, radius: 2}); });
+
+                const sortedHands = [...results.multiHandLandmarks].sort((a, b) => a[0].x - b[0].x);
+                const handLeftScreen = sortedHands[0]; 
+                const handRightScreen = sortedHands[1];  
+                
+                const h1X = handLeftScreen[9].x;
+                const h2X = handRightScreen[9].x;
+                const h1Y = handLeftScreen[9].y; 
+                const h2Y = handRightScreen[9].y;
+                
+                const avgY = (h1Y + h2Y) / 2; 
+                const handDist = Math.abs(h2X - h1X);
+
+                statusMsg.style.display = 'none';
+
+                if (avgY < 0.45) { acceleration = 1.0 * teamSpecs.accel; } 
+                else if (avgY > 0.65) { acceleration = -3.0; isBraking = true; } 
+                else { acceleration = 0; }
+
+                if (handDist > 0.55 && avgY < 0.5 && boostAmount > 0) {
+                    isBoosting = true; acceleration = 3.0; boostAmount -= 0.6; boostLabel.style.display = 'block';
+                } else { boostLabel.style.display = 'none'; if (boostAmount < 100) boostAmount += 0.15; }
+
+                let dx = h2X - h1X; 
+                let dy = h2Y - h1Y; 
+                let handAngle = Math.atan2(dy, dx); 
+                
+                const sensitivity = Math.max(0.4, 1.0 - (Math.max(0, speed) / (teamSpecs.maxSpeed || 85)) * 0.3); 
+                
+                targetSteeringAngle = -handAngle * 4.0 * sensitivity; 
+                targetSteeringAngle = Math.max(-3.5, Math.min(3.5, targetSteeringAngle)); 
+                
+                if (Math.abs(targetSteeringAngle) < 0.1) targetSteeringAngle = 0; 
+
+            } else {
+                statusMsg.style.display = 'block'; statusMsg.innerText = "BOTH HANDS IN FRAME (양손을 화면에)";
+                isBraking = true; acceleration = -1.0;
+            }
+            boostBar.style.width = `${Math.max(0, boostAmount)}%`; ctx.restore();
+        }
+
+        // ==========================================
+        // 7. 메인 물리 & 렌더링 루프 (AAA Physics)
+        // ==========================================
+        const clock = new THREE.Clock();
+
+        function animate() {
+            if (!isPlaying) return;
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05); 
+
+            const currentMaxSpeed = isBoosting ? teamSpecs.maxSpeed * 1.3 : teamSpecs.maxSpeed; 
+            const speedFactor = speed / teamSpecs.maxSpeed;
+            
+            if (!isCountingDown && raceStarted && !isGameOver) {
+                speed += acceleration * 25 * dt; 
+                speed -= (speed * speed * 0.0001) * dt; 
+
+                speed -= 2.0 * dt; 
+                speed = Math.max(0, Math.min(currentMaxSpeed, speed)); 
+
+                steeringAngle += (targetSteeringAngle - steeringAngle) * 12 * dt;
+                
+                let centrifugalDrift = trackCurve * speed * 0.35; 
+                
+                let turningForce = Math.abs(steeringAngle) * speed * 0.008; 
+                currentGrip = 1.0;
+                if (turningForce > 5.0) { 
+                    currentGrip = 5.0 / turningForce; 
+                }
+                
+                let steerVelocity = steeringAngle * speed * 3.0 * currentGrip; 
+                
+                carX += (steerVelocity + centrifugalDrift) * dt;
+            } else if (isGameOver) {
+                speed -= 20 * dt; 
+                speed = Math.max(0, speed);
+                steeringAngle += (0 - steeringAngle) * 4 * dt;
+            } else {
+                speed = 0; 
+            }
+
+            carYaw = -steeringAngle * 0.2; 
+            
+            let targetBodyRoll = -steeringAngle * 0.08 * currentGrip - (trackCurve * speedFactor * 0.05);
+            const bodyRoll = Math.max(-0.35, Math.min(0.35, targetBodyRoll));
+            
+            const hardLimit = 13.2; 
+            if (carX > hardLimit) {
+                carX = hardLimit; 
+                damageOverlay.style.opacity = 0.5;
+                if(raceStarted && !isGameOver) { statusMsg.style.display = 'block'; statusMsg.style.color = '#e74c3c'; statusMsg.innerText = "⚠️ WALL GRIND ⚠️"; }
+            } else if (carX < -hardLimit) {
+                carX = -hardLimit; 
+                damageOverlay.style.opacity = 0.5;
+                if(raceStarted && !isGameOver) { statusMsg.style.display = 'block'; statusMsg.style.color = '#e74c3c'; statusMsg.innerText = "⚠️ WALL GRIND ⚠️"; }
+            } else {
+                damageOverlay.style.opacity = 0;
+            }
+
+            const speedFactorForCam = Math.max(0, speed / teamSpecs.maxSpeed);
+            fovTarget = isBoosting ? 95 : 75 + (speedFactorForCam * 10);
+            camera.fov += (fovTarget - camera.fov) * 5 * dt; camera.updateProjectionMatrix();
+
+            let shake = 0;
+            if (speed > teamSpecs.maxSpeed * 0.8) shake = 0.02 * speedFactorForCam; 
+            if(isBoosting) shake += 0.05;
+
+            let extraLookAhead = 0;
+            if (Math.abs(trackCurve) > 2.0) { 
+                extraLookAhead = (Math.abs(trackCurve) - 2.0) * speedFactorForCam * 15.0;
+            }
+            
+            let camY = 1.5; 
+            const lookAheadOffset = (trackCurve * speedFactorForCam * 35.0) + (Math.sign(trackCurve) * extraLookAhead);
+            camera.position.x = carX; camera.position.y = camY + (Math.random() - 0.5) * shake; camera.position.z = 2.0; 
+            camera.up.set(Math.sin(bodyRoll), Math.cos(bodyRoll), 0); 
+            
+            let effectiveCamSteer = steeringAngle * currentGrip;
+            camera.lookAt(carX - effectiveCamSteer * 6.0 - lookAheadOffset, camY, -80); 
+
+            if (steeringWheel) {
+                const wheelRot = Math.max(-110, Math.min(110, steeringAngle * 30)); 
+                const vibX = (Math.random() - 0.5) * shake * 30; 
+                const vibY = (Math.random() - 0.5) * shake * 30;
+                const gForceLateral = (steeringAngle * 10 * currentGrip) + (trackCurve * speedFactorForCam * 25);
+                
+                steeringWheel.style.transform = `rotate(${wheelRot}deg) translate(${vibX}px, ${vibY}px)`;
+                cockpitOverlay.style.transform = `translateX(${gForceLateral}px) translateY(${vibY}px) rotate(${wheelRot * 0.1}deg)`;
+            }
+
+            const distDelta = speed * dt;
+            if (raceStarted) distance += distDelta; 
+            
+            let currentLapDist = distance % totalTrackLength;
+            
+            let accum = 0; let curSeg = trackData[0];
+            for(let s of trackData) { accum += s.len; if(currentLapDist < accum) { curSeg = s; break; } }
+            
+            targetTrackCurve = curSeg.curve;
+            if (distDelta > 0) curveUniform.value += (targetTrackCurve - curveUniform.value) * (distDelta * 0.008);
+            trackCurve = curveUniform.value;
+
+            let warningCurve = 0;
+            if (Math.abs(curSeg.curve) > 0.5) {
+                warningCurve = curSeg.curve; 
+            } else {
+                let searchDist = currentLapDist;
+                let maxSearchDist = currentLapDist + 400;
+                while (searchDist < maxSearchDist) {
+                    let checkDist = searchDist % totalTrackLength;
+                    let checkAccum = 0;
+                    let checkSeg = trackData[0];
+                    for (let s of trackData) {
+                        checkAccum += s.len;
+                        if (checkDist < checkAccum) { checkSeg = s; break; }
+                    }
+                    if (Math.abs(checkSeg.curve) > 0.5) {
+                        warningCurve = checkSeg.curve;
+                        break;
+                    }
+                    searchDist += (checkAccum - checkDist) + 1;
+                }
+            }
+
+            if (warningCurve > 2.0) { turnWarning.className = 'extreme'; turnWarning.innerHTML = "⚠️ HAIRPIN LEFT ⚠️"; turnWarning.style.display = 'block'; }
+            else if (warningCurve < -2.0) { turnWarning.className = 'extreme'; turnWarning.innerHTML = "⚠️ HAIRPIN RIGHT ⚠️"; turnWarning.style.display = 'block'; }
+            else if (warningCurve > 1.0) { turnWarning.className = 'danger'; turnWarning.innerHTML = "⬅️ HARD LEFT"; turnWarning.style.display = 'block'; }
+            else if (warningCurve < -1.0) { turnWarning.className = 'danger'; turnWarning.innerHTML = "HARD RIGHT ➡️"; turnWarning.style.display = 'block'; }
+            else if (warningCurve > 0.5) { turnWarning.className = ''; turnWarning.innerHTML = "⬅️ LEFT TURN"; turnWarning.style.display = 'block'; }
+            else if (warningCurve < -0.5) { turnWarning.className = ''; turnWarning.innerHTML = "RIGHT TURN ➡️"; turnWarning.style.display = 'block'; }
+            else { turnWarning.style.display = 'none'; }
+
+            renderMinimap();
+            startLineMesh.position.z = distance; 
+
+            const distToFinish = totalTrackLength - distance;
+            if(distToFinish > 0 && distToFinish < 500) {
+                finishLineGroup.position.z = -distToFinish; 
+            } else if (distToFinish <= 0) {
+                finishLineGroup.position.z += distDelta;
+            }
+
+            if (distDelta > 0) {
+                if(roadMat.map) roadMat.map.offset.y -= distDelta / 60;
+                curbTex.offset.y -= distDelta / 60;
+                wallMat.map.offset.x -= distDelta / 20; 
+                trackDecorations.forEach(d => { d.position.z += distDelta; if(d.position.z > 20) d.position.z -= 55 * 40; });
+                trees.forEach(t => { t.position.z += distDelta; if(t.position.z > 20) t.position.z -= 2000; });
+
+                const positions = speedParticles.geometry.attributes.position.array;
+                const particleSpeed = distDelta * (isBoosting ? 5 : 3);
+                for(let i=0; i<600; i++) {
+                    positions[i*3+2] += particleSpeed;
+                    if(positions[i*3+2] > 20) { positions[i*3+2] -= 400; positions[i*3] = carX + (Math.random()-0.5)*30; }
+                }
+                speedParticles.geometry.attributes.position.needsUpdate = true;
+            }
+
+            // --- 경쟁 AI 로직 ---
+            for(let i = aiCars.length-1; i>=0; i--) {
+                const ai = aiCars[i];
+                if (raceStarted) {
+                    const curveSlowdown = Math.abs(trackCurve) * 4; 
+                    
+                    let distanceDiff = distance - ai.userData.distance; 
+                    let rubberBandMod = distanceDiff * 0.08; 
+                    rubberBandMod = Math.max(-4, Math.min(8, rubberBandMod)); 
+
+                    const currentTargetSpeed = ai.userData.maxSpeed - curveSlowdown + rubberBandMod;
+                    let startNerf = distance < 300 ? 0.6 + (distance / 300) * 0.4 : 1.0;
+
+                    if (ai.userData.speed < currentTargetSpeed) { ai.userData.speed += ai.userData.accel * startNerf * dt; } 
+                    else { ai.userData.speed -= 25 * dt; }
+                    ai.userData.speed = Math.max(0, ai.userData.speed);
+                }
+
+                ai.userData.distance += ai.userData.speed * dt;
+                ai.position.z = -(ai.userData.distance - distance);
+
+                if (raceStarted) {
+                    let avoidanceX = 0;
+                    if (ai.position.z > -20 && ai.position.z < 20 && Math.abs(carX - ai.userData.targetX) < 4) {
+                        avoidanceX = (ai.userData.targetX > carX) ? 3 : -3; 
+                    }
+                    const idealLane = (Math.sin(ai.userData.distance * 0.005) * 6) + avoidanceX; 
+                    ai.userData.targetX += (idealLane - ai.userData.targetX) * 2.0 * dt;
+                    ai.userData.targetX = Math.max(-11, Math.min(11, ai.userData.targetX));
+                }
+                
+                ai.position.x += (ai.userData.targetX - ai.position.x) * 4 * dt;
+                const aiWheelRot = (ai.userData.speed / 0.7) * dt;
+                ai.userData.wheels.forEach(w => w.mesh.rotation.x -= aiWheelRot);
+
+                let aiBraking = false;
+                if (raceStarted && ai.userData.speed > speed + 10 && Math.abs(ai.position.z) < 30 && Math.abs(carX - ai.position.x) < 4.0) {
+                    ai.userData.speed -= 40 * dt; aiBraking = true;
+                }
+                if (ai.userData.tailLight) {
+                    ai.userData.tailLight.material.color.setHex(aiBraking ? 0xff0000 : 0x330000);
+                    ai.userData.tailLight.material.emissiveIntensity = aiBraking ? 5.0 : 0.0;
+                }
+
+                ai.visible = (ai.position.z > -800 && ai.position.z < 150);
+
+                if(raceStarted && ai.visible && Math.abs(carX - ai.position.x) < 2.5 && Math.abs(ai.position.z) < 6.0) {
+                    speed *= 0.8; damageOverlay.style.opacity = 0.8; ai.userData.speed *= 1.05; 
+                }
+            }
+
+            let allRacers = [
+                { name: "YOU (PLAYER)", team: teamSpecs.name, dist: distance, color: teamSpecs.uiColor, flag: "🇰🇷", isPlayer: true, basePts: teamSpecs.basePts, baseWins: teamSpecs.baseWins, basePod: teamSpecs.basePod },
+                ...aiCars.map(ai => ({
+                    name: ai.userData.driverName, team: ai.userData.teamName, dist: ai.userData.distance, color: ai.userData.uiColor, flag: ai.userData.flag, isPlayer: false, basePts: ai.userData.basePts, baseWins: ai.userData.baseWins, basePod: ai.userData.basePod
+                }))
+            ];
+            
+            allRacers.sort((a, b) => b.dist - a.dist);
+            let leaderDist = allRacers[0].dist;
+            let playerRank = allRacers.findIndex(r => r.isPlayer) + 1;
+
+            if (raceStarted && !isGameOver) {
+                document.getElementById('live-leaderboard').style.display = 'block';
+                let lbHtml = '';
+                allRacers.forEach((r, idx) => {
+                    let gap = idx === 0 ? "LEADER" : "-" + ((leaderDist - r.dist).toFixed(1)) + "s";
+                    let pClass = r.isPlayer ? "player" : "";
+                    let nameStr = r.name.substring(0, 10);
+                    lbHtml += `<div class="live-lb-item ${pClass}">
+                        <div class="live-lb-name">
+                            <span class="live-lb-color" style="background:${r.color}"></span>
+                            ${idx+1}. ${nameStr}
+                        </div>
+                        <div class="live-lb-gap">${gap}</div>
+                    </div>`;
+                });
+                document.getElementById('live-lb-list').innerHTML = lbHtml;
+
+                if (boostCooldown > 0) boostCooldown -= dt;
+                if (playerRank >= 4 && boostAmount < 40 && boostCooldown <= 0) {
+                    if (Math.random() < 0.02) { 
+                        boostAmount = 100;
+                        boostCooldown = 15.0; 
+                        const luckyMsg = document.getElementById('lucky-boost-msg');
+                        luckyMsg.style.display = 'block';
+                        setTimeout(() => { luckyMsg.style.display = 'none'; }, 2000);
+                    }
+                }
+
+            } else {
+                document.getElementById('live-leaderboard').style.display = 'none';
+            }
+
+            if (distance >= totalTrackLength && !isGameOver) {
+                isGameOver = true; 
+                if(engGain) engGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1); 
+                document.getElementById('restart-btn-ingame').style.display = 'none'; 
+
+                let tbodyHtml = '';
+                allRacers.forEach((racer, index) => {
+                    let ptsEarned = PTS_SYSTEM[index] || 0;
+                    let isWin = index === 0 ? 1 : 0;
+                    let isPodium = index < 3 ? 1 : 0;
+                    
+                    tbodyHtml += `
+                        <tr class="${racer.isPlayer ? 'lb-player-row' : ''}">
+                            <td class="lb-rank">${index + 1}</td>
+                            <td>
+                                <div class="lb-driver-cell">
+                                    <span class="lb-flag">${racer.flag}</span>
+                                    <div class="lb-name">${racer.name}<div class="lb-team">${racer.team}</div></div>
+                                </div>
+                            </td>
+                            <td class="lb-pts">${racer.basePts + ptsEarned}</td>
+                            <td class="lb-num">${racer.baseWins + isWin}</td>
+                            <td class="lb-num">${racer.basePod + isPodium}</td>
+                        </tr>
+                    `;
+                });
+                leaderboardTbody.innerHTML = tbodyHtml;
+                finishOverlay.style.display = 'flex';
+            }
+
+            if(!isGameOver) {
+                rankText.innerText = playerRank;
+                document.querySelector('.rank-total').innerText = `/ 5`; 
+                distText.innerText = `${Math.floor(distance)} M`;
+                
+                let g = "1"; let kh = speed * 3.6;
+                if(kh > 280) g = "8"; else if(kh > 240) g = "7"; else if(kh > 190) g = "6"; else if(kh > 140) g = "5"; else if(kh > 90) g = "4"; else if(kh > 50) g = "3"; else if(kh > 20) g = "2";
+                if(isBraking && kh > 10) g = "↓";
+                
+                speedoText.textContent = Math.floor(kh);
+                speedoText.setAttribute('fill', isBoosting ? teamSpecs.uiColor : '#fff'); 
+                gearText.textContent = raceStarted ? g : "N";
+
+                const rpmRatio = speed / (teamSpecs.maxSpeed || 85);
+                const litLeds = Math.floor(rpmRatio * 15);
+                
+                document.querySelectorAll('.led-g').forEach((led, i) => led.setAttribute('fill', i < litLeds ? '#2ecc71' : '#111'));
+                document.querySelectorAll('.led-r').forEach((led, i) => led.setAttribute('fill', i + 5 < litLeds ? '#e74c3c' : '#111'));
+                document.querySelectorAll('.led-b').forEach((led, i) => led.setAttribute('fill', i + 10 < litLeds ? '#3498db' : '#111'));
+                
+            } else {
+                speedoText.textContent = Math.floor(speed * 3.6); 
+            }
+
+            if (playerCar && playerCar.userData.brakeDiscs) {
+                playerCar.userData.brakeDiscs.forEach(d => { d.material.emissiveIntensity = isBraking ? 2.0 : 0.0; });
+            }
+            if (playerCar && playerCar.userData.boostFlares) {
+                playerCar.userData.boostFlares.forEach(f => {
+                    f.material.color.setHex(teamSpecs.color);
+                    f.material.opacity = isBoosting ? 0.8 + Math.random()*0.2 : 0;
+                    f.scale.y = isBoosting ? 1.0 + Math.random() : 0.1;
+                });
+            }
+
+            updateAudio();
+            renderer.render(scene, camera);
+        }
+
+        // ==========================================
+        // 8. 초기화 및 시작
+        // ==========================================
+        function startGame() {
+            setupTrack(); 
+
+            playerCar = createF1Car(selectedTeamId, true);
+            playerCar.position.set(0, 0, 0);
+            playerCar.visible = false; 
+            scene.add(playerCar);
+
+            const otherTeams = Object.keys(TEAM_DATA).filter(t => t !== selectedTeamId);
+            const startPositionsX = [-10, -5, 5, 10]; 
+            
+            otherTeams.forEach((teamId, i) => {
+                const spec = TEAM_DATA[teamId];
+                const aiCar = createF1Car(teamId, false);
+                const lane = startPositionsX[i];
+                
+                aiCar.userData = {
+                    distance: 0, 
+                    speed: 0, 
+                    accel: spec.accel * 18, 
+                    maxSpeed: spec.maxSpeed * (0.95 + Math.random() * 0.08),
+                    targetX: lane,
+                    wheels: aiCar.userData.wheels,
+                    brakeDiscs: aiCar.userData.brakeDiscs,
+                    tailLight: aiCar.userData.tailLight,
+                    driverName: spec.driver,
+                    flag: spec.flag,
+                    teamName: spec.name,
+                    basePts: spec.basePts,
+                    baseWins: spec.baseWins,
+                    basePod: spec.basePod,
+                    uiColor: spec.uiColor
+                };
+                aiCar.position.set(lane, 0, 0); 
+                scene.add(aiCar);
+                aiCars.push(aiCar);
+            });
+
+            document.getElementById('score-board').style.borderLeftColor = teamSpecs.uiColor;
+            document.getElementById('rank-container').style.borderRightColor = teamSpecs.uiColor;
+            document.getElementById('boost-bar').style.background = teamSpecs.uiColor;
+            document.getElementById('boost-bar').style.boxShadow = `0 0 10px ${teamSpecs.uiColor}`;
+            document.getElementById('boost-label').style.color = teamSpecs.uiColor;
+            document.getElementById('boost-label').style.textShadow = `0 0 5px ${teamSpecs.uiColor}`;
+            document.getElementById('live-leaderboard').style.borderLeftColor = teamSpecs.uiColor;
+            document.getElementById('restart-btn-ingame').style.display = 'block'; 
+
+            loadingScreen.style.display = 'none';
+            isPlaying = true;
+            isCountingDown = true;
+            
+            const cameraObj = new Camera(videoEl, {
+                onFrame: async () => { await hands.send({image: videoEl}); },
+                width: 480, height: 360
+            });
+            cameraObj.start();
+            animate();
+            
+            setTimeout(startCountdown, 1000); 
+        }
+
+        startBtn.addEventListener('click', () => {
+            initAudio(); 
+            startScreen.style.display = 'none';
+            loadingScreen.style.display = 'flex';
+            
+            let prog = 0;
+            const interval = setInterval(() => {
+                prog += Math.random() * 15;
+                if(prog > 100) { clearInterval(interval); startGame(); }
+                else progressBar.style.width = `${prog}%`;
+            }, 100);
+        });
+
+    </script>
+</body>
+</html>
