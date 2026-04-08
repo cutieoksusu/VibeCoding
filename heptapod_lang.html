@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Arrival: Liquid Logogram Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Wet Absorbent Paper Cinematic Theme */
+        :root {
+            --bg-center: #e2e8f0;
+            --bg-edge: #64748b;
+            --ui-glass: rgba(255, 255, 255, 0.3);
+            --ui-border: rgba(255, 255, 255, 0.5);
+            --text-main: #0f172a;
+            --accent: #ef4444;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, var(--bg-center) 0%, var(--bg-edge) 100%);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        /* High-fidelity paper grain and noise texture */
+        .paper-texture {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('data:image/svg+xml;utf8,<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><filter id="noiseFilter"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="4" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23noiseFilter)" opacity="0.12"/></svg>');
+            mix-blend-mode: multiply;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .vignette {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            box-shadow: inset 0 0 150px rgba(0,0,0,0.3);
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        /* Canvas Wrapper
+           We apply the dissolve animation to the wrapper so it doesn't conflict 
+           with the SVG liquid filter on the canvas itself.
+        */
+        .canvas-wrapper {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            mix-blend-mode: multiply; /* Natural ink darkening */
+            will-change: opacity, transform;
+            transition: opacity 3s cubic-bezier(0.4, 0, 0.2, 1), transform 3s cubic-bezier(0.4, 0, 0.2, 1);
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .canvas-wrapper.dissolving {
+            opacity: 0;
+            transform: scale(1.05);
+            /* Adds a blur to the wrapper to simulate washing away */
+            filter: blur(15px);
+        }
+
+        /* The Main Canvas using the SVG Liquid Filter */
+        #renderCanvas {
+            width: 100%;
+            height: 100%;
+            /* This filter mathematically fuses drawn circles into a single body of liquid ink */
+            filter: url(#liquid-ink);
+        }
+
+        /* Minimalist Sci-Fi UI */
+        .app-container {
+            position: relative;
+            z-index: 20;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 24px;
+            pointer-events: none;
+        }
+
+        .ui-element { pointer-events: auto; }
+
+        .top-bar { display: flex; justify-content: space-between; }
+
+        .app-title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.2em;
+            color: var(--text-main);
+            font-weight: 800;
+            opacity: 0.7;
+        }
+
+        .control-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            background: var(--ui-glass);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--ui-border);
+            border-radius: 24px;
+            padding: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+        }
+
+        .status-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.65rem;
+            font-weight: 800;
+            color: var(--text-main);
+            letter-spacing: 0.15em;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-dot {
+            width: 8px; height: 8px;
+            background-color: #64748b;
+            border-radius: 50%;
+            transition: all 0.3s;
+        }
+
+        .status-dot.active {
+            background-color: var(--accent);
+            box-shadow: 0 0 10px var(--accent);
+            animation: pulse-dot 1s infinite alternate;
+        }
+
+        @keyframes pulse-dot {
+            0% { transform: scale(0.8); opacity: 0.5; }
+            100% { transform: scale(1.2); opacity: 1; }
+        }
+
+        /* Semantic Hash Proof */
+        .debug-info {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.55rem;
+            color: #475569;
+            background: rgba(255,255,255,0.4);
+            padding: 6px 12px;
+            border-radius: 8px;
+            text-align: center;
+            letter-spacing: 0.05em;
+            word-break: break-all;
+        }
+
+        .input-bar {
+            display: flex;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 16px;
+            padding: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            transition: all 0.3s;
+        }
+
+        .input-bar:focus-within {
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            border-color: rgba(15, 23, 42, 0.3);
+        }
+
+        input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: #020617;
+            padding: 12px 16px;
+            font-size: 1rem;
+            font-weight: 600;
+            outline: none;
+            letter-spacing: 0.02em;
+        }
+
+        input::placeholder { color: #64748b; font-weight: 500; }
+
+        .btn-mic {
+            width: 44px; height: 44px;
+            border-radius: 12px;
+            background: #020617;
+            color: white;
+            border: none;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+            margin-left: 6px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+
+        .btn-mic:active { transform: scale(0.9); }
+        .btn-mic.recording {
+            background: var(--accent) !important;
+            box-shadow: 0 0 15px rgba(220, 38, 38, 0.5);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 
+      THE LIQUID INK FILTER 
+      This is the core of the engine. It takes overlapping circles, blurs them into a single mass,
+      applies an alpha threshold to create liquid surface tension, and displaces the edges 
+      using fractal noise so it bleeds into the paper. NO DOUBLE LINES.
+    -->
+    <svg style="display: none;">
+        <defs>
+            <filter id="liquid-ink" x="-20%" y="-20%" width="140%" height="140%">
+                <!-- 1. Merge all droplets -->
+                <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+                <!-- 2. Alpha threshold creates the sharp liquid boundary (Gooey effect) -->
+                <feColorMatrix in="blur" mode="matrix" values="
+                    1 0 0 0 0
+                    0 1 0 0 0
+                    0 0 1 0 0
+                    0 0 0 22 -9" result="gooey" />
+                <!-- 3. Create high-frequency noise for capillary action -->
+                <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" result="noise" />
+                <!-- 4. Tear the liquid edges using the noise -->
+                <feDisplacementMap in="gooey" in2="noise" scale="12" xChannelSelector="R" yChannelSelector="G" result="bleeding" />
+                <!-- 5. Slight soften for wet integration -->
+                <feGaussianBlur in="bleeding" stdDeviation="1" result="final" />
+            </filter>
+        </defs>
+    </svg>
+
+    <div class="paper-texture"></div>
+    <div class="vignette"></div>
+
+    <div class="canvas-wrapper" id="canvasWrapper">
+        <canvas id="renderCanvas"></canvas>
+    </div>
+
+    <div class="app-container">
+        <header class="top-bar ui-element">
+            <div class="app-title">
+                <div>HEPTAPOD_OS v19.0</div>
+                <div style="font-size: 0.55rem; margin-top:4px;">LIQUID DIFFUSION ENGINE</div>
+            </div>
+        </header>
+
+        <footer class="control-panel ui-element">
+            <div class="status-header">
+                <span id="sysStatus">SYSTEM IDLE</span>
+                <div class="status-indicator">
+                    <span id="sysMode">TEXT / VOCAL</span>
+                    <div class="status-dot" id="sysDot"></div>
+                </div>
+            </div>
+
+            <!-- Proof of Determinism -->
+            <div class="debug-info" id="debugInfo">
+                SEMANTIC HASH: [ AWAITING INPUT ]
+            </div>
+
+            <div class="input-bar">
+                <input type="text" id="userInput" placeholder="Provide linear semantics..." autocomplete="off">
+                <button class="btn-mic" id="micBtn" title="Vocal Input">
+                    <i class="fa-solid fa-microphone"></i>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const canvas = document.getElementById('renderCanvas');
+        const ctx = canvas.getContext('2d');
+        const userInput = document.getElementById('userInput');
+        const micBtn = document.getElementById('micBtn');
+        const sysStatus = document.getElementById('sysStatus');
+        const debugInfo = document.getElementById('debugInfo');
+
+        let width, height, cx, cy;
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+            cx = width / 2;
+            cy = height / 2;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // ============================================================================
+        // 1. NORMALIZATION & DETERMINISTIC HASHING
+        // ============================================================================
+        function normalizeText(text) {
+            return text.toLowerCase().replace(/[^\w\s가-힣]/g, "").replace(/\s+/g, " ").trim();
+        }
+
+        function hashString(str) {
+            let h = 0;
+            for (let i = 0; i < str.length; i++) h = Math.imul(31, h) + str.charCodeAt(i) | 0;
+            return h;
+        }
+
+        function mulberry32(a) {
+            return function() {
+              var t = a += 0x6D2B79F5;
+              t = Math.imul(t ^ t >>> 15, t | 1);
+              t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+              return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            }
+        }
+
+        function createNoise1D(rng) {
+            const r = Array.from({length: 256}, () => rng());
+            return function(x) {
+                const i = Math.floor(x) % 256;
+                const j = (i + 1) % 256;
+                const f = x - Math.floor(x);
+                const u = f * f * (3.0 - 2.0 * f);
+                return (r[i] * (1 - u) + r[j] * u) * 2 - 1;
+            };
+        }
+
+        // Smooth cubic easing for organic liquid expansion
+        function easeOutCubic(x) {
+            return 1 - Math.pow(1 - x, 3);
+        }
+
+        // ============================================================================
+        // 2. LIQUID DROPLET BLUEPRINT (Structural Determinism)
+        // ============================================================================
+        // Generates hundreds of coordinates representing where ink droplets will form.
+        // The SVG filter physically merges these coordinates into a cohesive liquid circle.
+        
+        function buildLiquidBlueprint(normText) {
+            const seed = hashString(normText);
+            const rng = mulberry32(seed);
+            const noiseFn = createNoise1D(rng);
+            
+            const droplets = [];
+            const baseRadius = Math.min(width, height) * 0.35;
+            
+            // Logogram gap
+            const gapAngle = rng() * Math.PI * 2;
+            const gapWidth = 0.5 + rng() * 0.8;
+            const startA = gapAngle + gapWidth / 2;
+            const endA = gapAngle - gapWidth / 2 + Math.PI * 2;
+            
+            // The origin of the liquid spreading (opposite to the gap)
+            const originA = gapAngle + Math.PI;
+            const maxArcDist = Math.PI - (gapWidth / 2);
+
+            // Anchor Nodes (where the liquid pools heavily)
+            const numNodes = 4 + Math.floor(rng() * 4);
+            const nodes = [];
+            for (let i = 0; i < numNodes; i++) {
+                nodes.push(startA + rng() * (endA - startA));
+            }
+
+            // Factory to add a droplet
+            function addDroplet(r, theta, maxRadius, delay) {
+                droplets.push({
+                    x: Math.cos(theta) * r,
+                    y: Math.sin(theta) * r,
+                    maxSize: maxRadius,
+                    delay: delay
+                });
+            }
+
+            // 1. Densely pack the Core Ring with droplets
+            for (let a = startA; a <= endA; a += 0.02) {
+                let rOffset = noiseFn(a * 4) * 12; 
+                let finalR = baseRadius + rOffset;
+                
+                // Base liquid thickness
+                let size = 6 + rng() * 6;
+                nodes.forEach(n => {
+                    let d = Math.abs(a - n);
+                    if (d > Math.PI) d = Math.PI * 2 - d;
+                    // Massive ink pooling at nodes
+                    if (d < 0.25) size += Math.pow((0.25 - d) / 0.25, 2) * (25 + rng() * 15); 
+                });
+
+                // Delay creates the "creeping" flow from the origin to the gap edges
+                let distFromOrigin = Math.abs(a - originA);
+                if (distFromOrigin > Math.PI) distFromOrigin = Math.PI * 2 - distFromOrigin;
+                let revealDelay = (distFromOrigin / maxArcDist) * 0.6;
+
+                addDroplet(finalR, a, size, revealDelay);
+            }
+
+            // 2. Liquid Branches (Tendrils spreading outward from nodes)
+            nodes.forEach(nodeA => {
+                let distFromOrigin = Math.abs(nodeA - originA);
+                if (distFromOrigin > Math.PI) distFromOrigin = Math.PI * 2 - distFromOrigin;
+                let nodeDelay = (distFromOrigin / maxArcDist) * 0.6;
+                
+                const numBranches = 1 + Math.floor(rng() * 3);
+                for(let b = 0; b < numBranches; b++) {
+                    let rootA = nodeA + (rng() - 0.5) * 0.3;
+                    let dir = rng() > 0.8 ? Math.PI : 0; 
+                    let len = baseRadius * (0.2 + rng() * 0.4);
+                    let size = 15 + rng() * 15;
+
+                    constructBranch(baseRadius, rootA + dir, len, size, nodeDelay, rng, noiseFn, 0);
+                }
+            });
+
+            function constructBranch(startR, angle, length, maxSize, startDelay, rng, noiseFn, depth) {
+                if (depth > 2 || maxSize < 2.0) return;
+                
+                let curR = startR, curA = angle;
+                const segments = Math.floor(length / 4);
+                const rStep = length / segments;
+
+                for (let i = 0; i < segments; i++) {
+                    // Jagged, organic branch trajectory
+                    curA += (noiseFn(curR*0.05) * 0.8) + (rng() - 0.5) * 0.6;
+                    curR += rStep;
+                    
+                    let curSize = maxSize * Math.pow(1 - (i/segments), 1.5);
+                    // Time delay ensures tendrils grow outward organically
+                    let dropDelay = startDelay + (i / segments) * 0.3;
+                    
+                    addDroplet(curR, curA, Math.max(1, curSize), dropDelay);
+                }
+
+                if (rng() > 0.4 && depth < 2) {
+                    let splitA = curA + (rng() > 0.5 ? 1 : -1) * (0.5 + rng() * 0.8);
+                    constructBranch(curR, splitA, length * 0.6, maxSize * 0.6, startDelay + 0.15, rng, noiseFn, depth + 1);
+                }
+            }
+
+            // 3. Disconnected Ink Splatters (Floating drops)
+            for(let i=0; i<50; i++) {
+                let a = rng() * Math.PI * 2;
+                let dist = baseRadius * (0.6 + rng() * 0.8);
+                
+                let distFromOrigin = Math.abs(a - originA);
+                if (distFromOrigin > Math.PI) distFromOrigin = Math.PI * 2 - distFromOrigin;
+                let delay = (distFromOrigin / maxArcDist) * 0.6 + rng() * 0.2;
+
+                addDroplet(dist, a, rng() * 6 + 2, delay);
+            }
+
+            return { seed, droplets };
+        }
+
+        // ============================================================================
+        // 3. LIQUID RENDERING LOOP
+        // ============================================================================
+        let activeBlueprint = null;
+        let globalTime = 0;
+        let animFrameId = null;
+        let isSimulating = false;
+        let dissolveTimeout = null;
+        let resetTimeout = null;
+
+        function runLiquidSimulation(timestamp) {
+            if (!isSimulating) return;
+            
+            // Advance global timeline (0.0 to 1.0 over ~2.5 seconds)
+            globalTime += 0.01; 
+
+            // Clear canvas cleanly every frame. The SVG filter handles the fusion.
+            ctx.clearRect(0, 0, width, height);
+            
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            // Draw purely solid black circles. 
+            // The SVG Filter will blur them, apply a threshold to create liquid tension, 
+            // and displace the edges to simulate capillary bleeding on paper.
+            ctx.fillStyle = '#020617'; 
+            ctx.beginPath();
+
+            let allFinished = true;
+
+            for (let i = 0; i < activeBlueprint.droplets.length; i++) {
+                let drop = activeBlueprint.droplets[i];
+                
+                if (globalTime < drop.delay) {
+                    allFinished = false;
+                    continue; 
+                }
+
+                // Growth phase for each droplet (takes 0.3 timeline units to fully expand)
+                let localProgress = Math.max(0, (globalTime - drop.delay) / 0.3);
+                if (localProgress < 1.0) allFinished = false;
+                
+                let easeT = easeOutCubic(Math.min(1.0, localProgress));
+
+                if (easeT > 0) {
+                    let curSize = drop.maxSize * easeT;
+                    // Optimization: Use a single massive path to draw all circles rapidly
+                    ctx.moveTo(drop.x + curSize, drop.y);
+                    ctx.arc(drop.x, drop.y, curSize, 0, Math.PI * 2);
+                }
+            }
+            
+            ctx.fill();
+            ctx.restore();
+
+            if (!allFinished && globalTime < 1.2) {
+                animFrameId = requestAnimationFrame(runLiquidSimulation);
+            } else {
+                updateUI("LIQUID MANIFESTATION STABLE", "HOLD", false);
+                
+                // Hold, then dissolve (wash away)
+                dissolveTimeout = setTimeout(() => {
+                    updateUI("WASHING AWAY...", "STANDBY", false);
+                    
+                    // Apply CSS class to the WRAPPER, not the canvas, to avoid overriding the SVG filter
+                    canvasWrapper.classList.add('dissolving'); 
+                    
+                    resetTimeout = setTimeout(() => {
+                        isSimulating = false;
+                        ctx.clearRect(0, 0, width, height);
+                        canvasWrapper.classList.remove('dissolving');
+                        
+                        if (userInput.value) {
+                            userInput.value = '';
+                            updateUI("SYSTEM IDLE", "TEXT / VOCAL", false);
+                            debugInfo.textContent = "SEMANTIC HASH: [ AWAITING INPUT ]";
+                        }
+                    }, 3500); 
+                }, 1500); // Hold for 1.5 seconds
+            }
+        }
+
+        // ============================================================================
+        // 4. PIPELINE CONTROLLER
+        // ============================================================================
+        function triggerManifestation(rawText) {
+            const normText = normalizeText(rawText);
+            if (!normText) return;
+
+            // Strict deep reset
+            isSimulating = false; 
+            if (animFrameId) cancelAnimationFrame(animFrameId);
+            clearTimeout(dissolveTimeout);
+            clearTimeout(resetTimeout);
+
+            canvasWrapper.classList.remove('dissolving');
+            ctx.clearRect(0, 0, width, height);
+
+            updateUI("INJECTING LIQUID...", "PROCESSING", true);
+
+            // Generate deterministic structure
+            activeBlueprint = buildLiquidBlueprint(normText);
+            debugInfo.textContent = `SEMANTIC HASH: ${activeBlueprint.seed}`;
+            
+            isSimulating = true;
+            globalTime = 0;
+            animFrameId = requestAnimationFrame(runLiquidSimulation);
+        }
+
+        function updateUI(statusMsg, modeMsg, isBusy) {
+            sysStatus.textContent = statusMsg;
+            document.getElementById('sysMode').textContent = modeMsg;
+            if (isBusy) {
+                sysStatus.style.color = 'var(--accent)';
+                document.getElementById('sysDot').classList.add('active');
+            } else {
+                sysStatus.style.color = 'var(--text-main)';
+                document.getElementById('sysDot').classList.remove('active');
+            }
+        }
+
+        userInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                triggerManifestation(userInput.value);
+                userInput.blur(); 
+            }
+        });
+
+        // ============================================================================
+        // 5. NATIVE VOICE RECOGNITION (Web Speech API)
+        // ============================================================================
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let isRecording = false;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = true;
+            recognition.lang = navigator.language || 'en-US';
+
+            recognition.onstart = () => {
+                isRecording = true;
+                micBtn.classList.add('recording');
+                userInput.value = '';
+                userInput.placeholder = 'Listening to semantics...';
+                updateUI("AUDIO SENSOR ACTIVE", "LISTENING", true);
+                
+                isSimulating = false;
+                canvasWrapper.classList.remove('dissolving');
+                ctx.clearRect(0, 0, width, height);
+                if (animFrameId) cancelAnimationFrame(animFrameId);
+                clearTimeout(dissolveTimeout);
+                clearTimeout(resetTimeout);
+            };
+
+            recognition.onresult = (e) => {
+                let interimStr = '';
+                let finalStr = '';
+                
+                for (let i = e.resultIndex; i < e.results.length; ++i) {
+                    if (e.results[i].isFinal) finalStr += e.results[i][0].transcript;
+                    else interimStr += e.results[i][0].transcript;
+                }
+                
+                userInput.value = finalStr || interimStr;
+                
+                // Immediately trigger logic when final sentence is validated
+                if (finalStr) triggerManifestation(finalStr);
+            };
+
+            recognition.onerror = (e) => {
+                console.error("STT Error:", e.error);
+                stopRecording();
+            };
+
+            recognition.onend = () => {
+                stopRecording();
+                let textToProcess = userInput.value.trim();
+                if (textToProcess && !isSimulating) {
+                    triggerManifestation(textToProcess);
+                }
+            };
+        }
+
+        function toggleRecording() {
+            if (!SpeechRecognition) {
+                alert("Voice recognition is not supported in this browser environment.");
+                return;
+            }
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                try { recognition.start(); } catch(e) {}
+            }
+        }
+
+        function stopRecording() {
+            isRecording = false;
+            micBtn.classList.remove('recording');
+            userInput.placeholder = 'Provide linear semantics...';
+            
+            if (!isSimulating && !canvasWrapper.classList.contains('dissolving')) {
+                updateUI("SYSTEM IDLE", "TEXT / VOCAL", false);
+            }
+        }
+
+        micBtn.addEventListener('click', toggleRecording);
+
+    </script>
+</body>
+</html>

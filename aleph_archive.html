@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ALEPH Archive - Real Audio & Solid 3D</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@200;400;600&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #ffffff;
+            color: #111;
+            overflow: hidden; 
+            user-select: none;
+            -webkit-font-smoothing: antialiased;
+        }
+        ::-webkit-scrollbar { display: none; }
+
+        /* 3D 씬 설정 및 정밀 커서 인식을 위한 pointer-events 분리 */
+        .scene {
+            perspective: 2000px;
+            perspective-origin: 50% 45%; 
+            pointer-events: none; 
+        }
+        .carousel-3d {
+            transform-style: preserve-3d;
+            pointer-events: none;
+        }
+        
+        /* 앨범 객체 (솔리드 박스) */
+        .book {
+            position: absolute;
+            width: 200px; 
+            height: 200px;
+            left: 50%; top: 50%;
+            margin-left: -100px; margin-top: -100px;
+            transform-style: preserve-3d;
+            transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.8s ease;
+            pointer-events: none; /* 투명한 3D 박스 영역이 클릭을 방해하는 것 방지 */
+        }
+        .face {
+            position: absolute;
+            backface-visibility: hidden;
+            border: 1px solid rgba(0,0,0,0.05);
+            pointer-events: auto; /* 오직 눈에 보이는 면적만 호버를 감지하도록 강제 */
+        }
+        
+        /* 1. 앞면 커버 */
+        .book-front {
+            width: 200px; height: 200px;
+            left: 0; top: 0;
+            transform: translateZ(12px); 
+            background-size: cover;
+            background-position: center;
+        }
+        
+        /* 2. 뒷면 커버 */
+        .book-back {
+            width: 200px; height: 200px;
+            left: 0; top: 0;
+            transform: rotateY(180deg) translateZ(12px);
+            background-color: #e5e5e5;
+        }
+        
+        /* 3. 왼쪽 옆면 (책등/Spine) */
+        .book-spine-left {
+            width: 24px; height: 200px;
+            left: 88px; top: 0; 
+            transform: rotateY(-90deg) translateZ(100px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: inset -2px 0 5px rgba(0,0,0,0.1); 
+        }
+
+        /* 4. 오른쪽 옆면 */
+        .book-spine-right {
+            width: 24px; height: 200px;
+            left: 88px; top: 0;
+            transform: rotateY(90deg) translateZ(100px);
+            background-color: #f3f3f3;
+        }
+
+        /* 5. 윗면 */
+        .book-top {
+            width: 200px; height: 24px;
+            left: 0; top: 88px;
+            transform: rotateX(90deg) translateZ(100px);
+            background-color: #f3f3f3;
+        }
+
+        /* 6. 아랫면 */
+        .book-bottom {
+            width: 200px; height: 24px;
+            left: 0; top: 88px;
+            transform: rotateX(-90deg) translateZ(100px);
+            background-color: #f3f3f3;
+        }
+
+        /* 책등 타이포그래피 (거꾸로 뒤집히는 것 방지 유지) */
+        .spine-text {
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            font-size: 8px;
+            letter-spacing: 2px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-height: 180px;
+        }
+
+        /* 바닥 그림자 */
+        .ground-shadow {
+            position: absolute;
+            width: 1200px; height: 1200px;
+            left: 50%; top: 50%;
+            margin-left: -600px; margin-top: -400px;
+            transform: rotateX(90deg) translateZ(-110px);
+            background: radial-gradient(circle, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0) 45%);
+            pointer-events: none;
+        }
+
+        #player-ui {
+            box-shadow: 0 20px 40px -10px rgba(0,0,0,0.08);
+        }
+    </style>
+</head>
+<body class="w-screen h-screen relative flex items-center justify-center">
+
+    <header class="absolute top-0 w-full p-10 z-40 flex justify-between items-start pointer-events-none">
+        <div>
+            <h2 class="text-xl font-semibold tracking-widest text-black">ALEPH</h2>
+            <p class="text-[10px] tracking-[0.3em] text-gray-400 mt-1 uppercase">Official Discography</p>
+        </div>
+        <div class="flex items-center space-x-3 text-[9px] text-gray-400 tracking-[0.2em] font-semibold uppercase">
+            <span id="vision-dot" class="w-1.5 h-1.5 rounded-full bg-red-500"></span>
+            <span id="vision-status">Initializing Data...</span>
+        </div>
+    </header>
+
+    <!-- 진입 안내 화면 -->
+    <div id="intro-screen" class="absolute inset-0 z-[200] bg-white flex flex-col items-center justify-center transition-opacity duration-1000">
+        <h1 class="text-3xl font-light tracking-[0.4em] mb-12 text-black text-center">ALEPH ARCHIVE</h1>
+        <div class="space-y-6 text-gray-500 text-sm font-light tracking-wide text-center bg-gray-50 p-8 rounded-2xl">
+            <p>1. 👆 <strong>검지</strong>로 앨범을 좌우로 스와이프 하거나, <strong>0.8초 머물러 재생</strong>합니다.</p>
+            <p>2. ✌️ <strong>브이(V)</strong>를 하면 가리킨 앨범이 바로 재생되거나 멈춘 음악이 재생됩니다.</p>
+            <p>3. ✊ <strong>주먹</strong>을 쥐면 음악과 회전이 멈춥니다.</p>
+            <p>4. ✋ <strong>손바닥을 쫙 펴면</strong> 앨범을 닫습니다.</p>
+        </div>
+        
+        <div id="loading-text" class="mt-16 text-xs tracking-widest text-gray-400 animate-pulse">
+            iTunes 에서 알레프 곡을 불러오는 중입니다...
+        </div>
+
+        <button id="start-btn" class="hidden mt-16 px-10 py-4 bg-black text-white text-xs tracking-widest uppercase hover:bg-gray-800 transition-colors duration-300">
+            전시 입장하기
+        </button>
+    </div>
+
+    <!-- 숨겨진 비디오 요소 -->
+    <video id="webcam" autoplay playsinline class="hidden"></video>
+
+    <!-- 3D 씬 컨테이너 -->
+    <div class="scene w-full h-full flex items-center justify-center overflow-hidden relative">
+        <div class="ground-shadow"></div>
+        <div id="carousel-3d" class="carousel-3d relative w-[200px] h-[200px]">
+            <!-- JS로 솔리드 앨범 주입 -->
+        </div>
+    </div>
+
+    <!-- 미니멀 뮤직 플레이어 UI -->
+    <div id="player-ui" class="fixed bottom-16 left-1/2 -translate-x-1/2 w-80 bg-white/95 backdrop-blur-xl border border-gray-100 rounded-2xl p-6 opacity-0 translate-y-8 transition-all duration-700 pointer-events-none z-50">
+        <div class="flex flex-col items-center">
+            <p class="text-[10px] text-gray-400 tracking-[0.2em] uppercase mb-2">1 Minute Preview</p>
+            <h3 id="player-title" class="text-base font-semibold text-black mb-1 text-center truncate w-full">Album Title</h3>
+            <p id="player-artist" class="text-xs text-gray-500 font-light mb-6">알레프 (ALEPH)</p>
+            
+            <div class="w-full h-1 bg-gray-100 rounded-full overflow-hidden">
+                <div id="audio-progress" class="h-full bg-black w-0 transition-all duration-200"></div>
+            </div>
+            
+            <div class="flex items-center justify-center space-x-8 mt-5">
+                <svg class="w-4 h-4 text-gray-300" fill="currentColor" viewBox="0 0 24 24"><path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"/></svg>
+                <svg class="w-8 h-8 text-black" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <svg class="w-4 h-4 text-gray-300" fill="currentColor" viewBox="0 0 24 24"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg>
+            </div>
+            
+            <p class="text-[9px] text-gray-400 mt-5 font-light tracking-wide">닫으려면 손바닥을 쫙 펴주세요</p>
+        </div>
+    </div>
+
+    <div id="cursor" class="fixed top-0 left-0 w-6 h-6 rounded-full border-2 border-black/10 pointer-events-none z-[100] flex items-center justify-center transform -translate-x-1/2 -translate-y-1/2 transition-colors duration-200 ease-out hidden">
+        <svg class="absolute w-10 h-10 -top-2 -left-2 transform -rotate-90" viewBox="0 0 36 36" id="progress-svg" style="display: none;">
+            <path id="progress-circle" class="stroke-black transition-all duration-75 ease-out" stroke-width="1.5" fill="none" stroke-dasharray="100, 100" stroke-dashoffset="100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+        </svg>
+    </div>
+
+    <script type="module">
+        import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3";
+
+        const carousel3d = document.getElementById('carousel-3d');
+        const totalItems = 72; 
+        const theta = 360 / totalItems; 
+        const radius = 550; 
+        
+        let albumData = [];
+        let currentPlayingId = null;
+        let audioPlayer = new Audio();
+        
+        async function fetchRealAlephData() {
+            try {
+                const response = await fetch('https://itunes.apple.com/search?term=알레프&country=KR&media=music&entity=song&limit=50');
+                const data = await response.json();
+                const tracks = data.results.filter(t => t.artistName.includes('알레프') || t.artistName.toUpperCase().includes('ALEPH'));
+                
+                const manualAlbumData = [
+                    { title: '첫사랑은 기준이 되는 걸 너는 알까', artist: '알레프 (ALEPH)', img: 'image_45b120.jpg' },
+                    { title: 'Oh my Love', artist: '알레프 (ALEPH)', img: 'image_45b141.png' },
+                    { title: 'mirrors', artist: '알레프 (ALEPH)', img: 'image_45b177.png' },
+                    { title: 'Moodswing', artist: '알레프 (ALEPH)', img: 'image_45b17f.jpg' },
+                    { title: '놀이동산', artist: '알레프 (ALEPH)', img: 'image_45b465.png' },
+                    { title: '창문', artist: '알레프 (ALEPH)', img: 'image_45b481.png' },
+                    { title: '난 너만 사랑해서', artist: '알레프 (ALEPH)', img: 'image_45b49d.jpg' },
+                    { title: '다신 사랑하지 않을 다짐', artist: '알레프 (ALEPH)', img: 'image_45b4bf.jpg' },
+                    { title: '사과향', artist: '알레프 (ALEPH)', img: 'image_45b7e5.png' }
+                ];
+
+                const palette = ['#ffffff', '#111111', '#e5e5e5', '#333333', '#d9a05b', '#4a6b5d', '#8a4c4c', '#7d8a9e', '#f0f0f0'];
+                
+                for (let i = 0; i < totalItems; i++) {
+                    let track, imgUrl, audioUrl, title, artist;
+                    const spineColor = palette[Math.floor(Math.random() * palette.length)];
+                    const isDark = ['#111111', '#333333', '#4a6b5d', '#8a4c4c'].includes(spineColor);
+                    const textColor = isDark ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.8)';
+
+                    if (i < manualAlbumData.length) {
+                        track = manualAlbumData[i];
+                        title = track.title;
+                        artist = track.artist;
+                        imgUrl = track.img;
+                        audioUrl = ''; 
+                    } else if (tracks.length > 0) {
+                        track = tracks[(i - manualAlbumData.length) % tracks.length];
+                        title = track.trackName;
+                        artist = track.artistName;
+                        imgUrl = track.artworkUrl100.replace('100x100bb', '600x600bb');
+                        audioUrl = track.previewUrl; 
+                    } else {
+                        title = `Aleph Track ${i + 1}`;
+                        artist = '알레프 (ALEPH)';
+                        imgUrl = 'https://via.placeholder.com/600x600.png?text=Aleph';
+                        audioUrl = '';
+                    }
+                    
+                    albumData.push({
+                        id: i,
+                        title: title,
+                        artist: artist,
+                        img: imgUrl,
+                        audio: audioUrl,
+                        spineColor: spineColor,
+                        textColor: textColor
+                    });
+                }
+                
+                buildMuseum();
+                
+                document.getElementById('loading-text').style.display = 'none';
+                document.getElementById('start-btn').classList.remove('hidden');
+                document.getElementById('vision-status').innerText = 'Data Loaded. Awaiting Camera...';
+                
+            } catch (e) {
+                console.error("API Fetch Error:", e);
+                alert("음원을 불러오는데 실패했습니다.");
+            }
+        }
+
+        function buildMuseum() {
+            albumData.forEach((album) => {
+                const book = document.createElement('div');
+                book.className = 'book shadow-[0_5px_15px_rgba(0,0,0,0.08)]';
+                book.dataset.id = album.id;
+                
+                const front = document.createElement('div');
+                front.className = 'face book-front';
+                front.style.backgroundImage = `url(${album.img})`;
+                
+                const back = document.createElement('div');
+                back.className = 'face book-back';
+
+                const spineLeft = document.createElement('div');
+                spineLeft.className = 'face book-spine-left';
+                spineLeft.style.backgroundColor = album.spineColor;
+                spineLeft.style.color = album.textColor;
+                spineLeft.innerHTML = `<span class="spine-text">${album.title}</span>`;
+                
+                const spineRight = document.createElement('div');
+                spineRight.className = 'face book-spine-right';
+                
+                const top = document.createElement('div');
+                top.className = 'face book-top';
+                
+                const bottom = document.createElement('div');
+                bottom.className = 'face book-bottom';
+                
+                book.appendChild(front);
+                book.appendChild(back);
+                book.appendChild(spineLeft);
+                book.appendChild(spineRight);
+                book.appendChild(top);
+                book.appendChild(bottom);
+                
+                carousel3d.appendChild(book);
+            });
+            updateCarouselTransforms();
+        }
+
+        function updateCarouselTransforms() {
+            const books = document.querySelectorAll('.book');
+            books.forEach((book, i) => {
+                const angle = i * theta;
+                const isSelected = currentPlayingId === parseInt(book.dataset.id);
+                
+                if (isSelected) {
+                    book.style.transform = `rotateY(${angle}deg) translateZ(${radius + 250}px) rotateY(0deg) scale(1.3)`;
+                    book.style.boxShadow = '0 30px 60px rgba(0,0,0,0.2)';
+                    book.style.zIndex = 100;
+                } else {
+                    book.style.transform = `rotateY(${angle}deg) translateZ(${radius}px) rotateY(90deg) scale(1)`;
+                    book.style.boxShadow = '0 5px 15px rgba(0,0,0,0.08)';
+                    book.style.zIndex = 10;
+                }
+            });
+        }
+
+        fetchRealAlephData();
+
+        // --- 핸드 트래킹 변수 ---
+        let velocity = 0;
+        let carouselRotation = 0;
+        let lastCursorX = window.innerWidth / 2;
+        let lastVideoTime = -1;
+        let handLandmarker;
+        let gestureCooldown = 0; 
+        let hoverTime = 0;
+        let hoveredAlbumId = null;
+        
+        const video = document.getElementById("webcam");
+        const cursorEl = document.getElementById("cursor");
+        const progressSvg = document.getElementById("progress-svg");
+        const progressCircle = document.getElementById("progress-circle");
+        const statusEl = document.getElementById("vision-status");
+        const dotEl = document.getElementById("vision-dot");
+
+        document.getElementById('start-btn').addEventListener('click', async () => {
+            // 브라우저 정책(NotSupportedError) 방지 로직 보강
+            // 음원이 존재하는 첫 번째 데이터를 찾아서 오디오 초기화
+            const firstValidTrack = albumData.find(track => track.audio && track.audio !== '');
+            if (firstValidTrack) {
+                audioPlayer.src = firstValidTrack.audio;
+                audioPlayer.play().catch(() => {});
+                audioPlayer.pause();
+            }
+            
+            document.getElementById('intro-screen').style.opacity = '0';
+            setTimeout(() => document.getElementById('intro-screen').style.display = 'none', 1000);
+            
+            statusEl.innerText = "Starting Camera...";
+            await initializeHandTracker();
+        });
+
+        async function initializeHandTracker() {
+            const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm");
+            handLandmarker = await HandLandmarker.createFromOptions(vision, {
+                baseOptions: {
+                    modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
+                    delegate: "GPU"
+                },
+                runningMode: "VIDEO",
+                numHands: 1
+            });
+
+            navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } })
+                .then((stream) => {
+                    video.srcObject = stream;
+                    video.addEventListener("loadeddata", () => {
+                        statusEl.innerText = "AI Vision Active";
+                        dotEl.classList.replace('bg-red-500', 'bg-black');
+                        dotEl.classList.add('animate-pulse');
+                        cursorEl.classList.remove('hidden');
+                        predictWebcam();
+                    });
+                }).catch(() => {
+                    alert("카메라 권한을 허용해야 이용할 수 있습니다.");
+                });
+        }
+
+        let lastTime = performance.now();
+
+        function predictWebcam() {
+            const nowInMs = performance.now();
+            const deltaTime = nowInMs - lastTime;
+            lastTime = nowInMs;
+
+            if (lastVideoTime !== video.currentTime) {
+                lastVideoTime = video.currentTime;
+                let results = handLandmarker.detectForVideo(video, nowInMs);
+
+                if (results.landmarks && results.landmarks.length > 0) {
+                    const landmarks = results.landmarks[0];
+                    const wrist = landmarks[0];
+                    const indexTip = landmarks[8];
+
+                    const screenX = (1 - indexTip.x) * window.innerWidth;
+                    const screenY = indexTip.y * window.innerHeight;
+                    cursorEl.style.left = `${screenX}px`;
+                    cursorEl.style.top = `${screenY}px`;
+
+                    const fingerDeltaX = screenX - lastCursorX;
+                    lastCursorX = screenX;
+
+                    // 손가락 관절 인식 로직
+                    function isExt(tipIdx, pipIdx) {
+                        const tip = landmarks[tipIdx];
+                        const pip = landmarks[pipIdx];
+                        const t2w = Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
+                        const p2w = Math.hypot(pip.x - wrist.x, pip.y - wrist.y);
+                        return t2w > p2w * 1.15; 
+                    }
+
+                    const indexExt = isExt(8, 6);
+                    const middleExt = isExt(12, 10);
+                    const ringExt = isExt(16, 14);
+                    const pinkyExt = isExt(20, 18);
+
+                    const isFist = !indexExt && !middleExt && !ringExt && !pinkyExt;
+                    const isV = indexExt && middleExt && !ringExt && !pinkyExt;
+                    const isOpenPalm = indexExt && middleExt && ringExt && pinkyExt;
+                    const isIndexOnly = indexExt && !middleExt && !ringExt && !pinkyExt;
+                    
+                    if (gestureCooldown > 0) gestureCooldown -= deltaTime;
+
+                    if (isFist) {
+                        // ✊ 주먹: 감속 및 재생 멈춤
+                        velocity *= 0.85; 
+                        cursorEl.style.borderColor = 'rgba(0,0,0,0.8)';
+                        cursorEl.style.backgroundColor = 'rgba(0,0,0,0.1)';
+                        hoverTime = 0;
+                        progressSvg.style.display = 'none';
+                        
+                        if (currentPlayingId !== null && !audioPlayer.paused && gestureCooldown <= 0) {
+                            audioPlayer.pause();
+                            gestureCooldown = 1000;
+                        }
+                    } else if (isOpenPalm) {
+                        // ✋ 손바닥: 앨범 닫기
+                        cursorEl.style.borderColor = 'rgba(59,130,246,0.5)'; 
+                        hoverTime = 0;
+                        progressSvg.style.display = 'none';
+                        
+                        if (currentPlayingId !== null && gestureCooldown <= 0) {
+                            unselectAlbum();
+                            gestureCooldown = 1000;
+                        }
+                    } else if (isV) {
+                        // ✌️ 브이: 다시 재생 및 즉시 재생
+                        cursorEl.style.borderColor = 'rgba(34,197,94,0.5)'; 
+                        hoverTime = 0;
+                        progressSvg.style.display = 'none';
+                        
+                        if (gestureCooldown <= 0) {
+                            if (currentPlayingId !== null) {
+                                // 앨범이 열려 있을 때 음악 재생
+                                if (audioPlayer.paused && albumData[currentPlayingId].audio) {
+                                    audioPlayer.play().catch(e => console.log(e));
+                                    gestureCooldown = 1000;
+                                }
+                            } else {
+                                // 앨범이 안 열려 있을 때 가리킨 앨범 즉시 선택 및 재생
+                                cursorEl.style.display = 'none'; 
+                                const hitEl = document.elementFromPoint(screenX, screenY);
+                                cursorEl.style.display = 'flex';
+                                
+                                const bookEl = hitEl?.closest('.book');
+                                if (bookEl) {
+                                    selectAlbum(parseInt(bookEl.dataset.id));
+                                    gestureCooldown = 1000;
+                                }
+                            }
+                        }
+                    } else if (isIndexOnly) {
+                        // 👆 검지만: 화면 회전 가속도 및 0.8초 호버 정밀 스캔 처리
+                        const fingerSpeed = Math.abs(fingerDeltaX);
+                        if (fingerSpeed > 1) {
+                            velocity += fingerDeltaX * 0.003; 
+                        }
+                        cursorEl.style.borderColor = 'rgba(0,0,0,0.2)';
+                        cursorEl.style.backgroundColor = 'transparent';
+
+                        // 0.8초 호버 선택 스캔
+                        if (fingerSpeed < 2 && Math.abs(velocity) < 0.05 && currentPlayingId === null && gestureCooldown <= 0) {
+                            // 커서를 잠시 숨기고 커서 아래 앨범(.face) 레이캐스트(오차 방지 완벽해결)
+                            cursorEl.style.display = 'none'; 
+                            const hitEl = document.elementFromPoint(screenX, screenY);
+                            cursorEl.style.display = 'flex';
+                            
+                            const bookEl = hitEl?.closest('.book');
+                            
+                            if (bookEl) {
+                                const currentHoverId = parseInt(bookEl.dataset.id);
+                                // 다른 앨범을 넘나들면 게이지 초기화
+                                if (hoveredAlbumId !== currentHoverId) {
+                                    hoveredAlbumId = currentHoverId;
+                                    hoverTime = 0;
+                                }
+                                
+                                progressSvg.style.display = 'block';
+                                hoverTime += deltaTime;
+                                let progress = Math.min((hoverTime / 800) * 100, 100);
+                                progressCircle.style.strokeDashoffset = 100 - progress;
+
+                                // 0.8초 딜레이 충족 시 해당 앨범 재생
+                                if (hoverTime >= 800) {
+                                    selectAlbum(currentHoverId);
+                                    hoverTime = 0;
+                                    progressSvg.style.display = 'none';
+                                    gestureCooldown = 1000;
+                                }
+                            } else {
+                                hoverTime = 0;
+                                hoveredAlbumId = null;
+                                progressSvg.style.display = 'none';
+                            }
+                        } else {
+                            hoverTime = 0;
+                            hoveredAlbumId = null;
+                            progressSvg.style.display = 'none';
+                        }
+                    } else {
+                        // 그 외 불분명한 제스처
+                        cursorEl.style.borderColor = 'rgba(0,0,0,0.05)';
+                        cursorEl.style.backgroundColor = 'transparent';
+                        hoverTime = 0;
+                        hoveredAlbumId = null;
+                        progressSvg.style.display = 'none';
+                    }
+
+                    velocity *= 0.95; 
+                    if (Math.abs(velocity) < 0.005) velocity = 0;
+                }
+            }
+
+            if (currentPlayingId !== null) {
+                // 선택된 앨범이 있으면 해당 앨범이 정확히 중앙 카메라로 오도록 센터링 보정
+                const targetRot = -currentPlayingId * theta;
+                let diff = targetRot - carouselRotation;
+                diff = ((diff + 180) % 360 + 360) % 360 - 180;
+                carouselRotation += diff * 0.08; 
+                velocity = 0;
+            } else {
+                carouselRotation += velocity;
+            }
+
+            carousel3d.style.transform = `translateZ(-700px) rotateX(-5deg) rotateY(${carouselRotation}deg)`;
+            
+            window.requestAnimationFrame(predictWebcam);
+        }
+
+        // --- 4. 선택 및 오디오 재생 처리 ---
+        function selectAlbum(index) {
+            currentPlayingId = index;
+            updateCarouselTransforms(); 
+            
+            const album = albumData[index];
+            document.getElementById('player-title').innerText = album.title;
+            document.getElementById('player-artist').innerText = album.artist;
+            
+            const playerUI = document.getElementById('player-ui');
+            playerUI.classList.remove('opacity-0', 'translate-y-8');
+            playerUI.classList.add('opacity-100', 'translate-y-0');
+
+            if (album.audio) {
+                audioPlayer.src = album.audio;
+                audioPlayer.currentTime = 0;
+                audioPlayer.play().catch(e => console.log("Audio play failed:", e));
+            } else {
+                console.log("No audio preview available for this track.");
+                audioPlayer.pause();
+                // 오디오 객체의 소스 제거를 통해 빈 url 에러 방지
+                audioPlayer.removeAttribute('src'); 
+                audioPlayer.load();
+            }
+        }
+
+        function unselectAlbum() {
+            currentPlayingId = null;
+            updateCarouselTransforms(); 
+            
+            const playerUI = document.getElementById('player-ui');
+            playerUI.classList.remove('opacity-100', 'translate-y-0');
+            playerUI.classList.add('opacity-0', 'translate-y-8');
+            
+            audioPlayer.pause();
+        }
+
+        audioPlayer.addEventListener('timeupdate', () => {
+            if(audioPlayer.duration) {
+                const progress = (audioPlayer.currentTime / audioPlayer.duration) * 100;
+                document.getElementById('audio-progress').style.width = `${progress}%`;
+            }
+        });
+        
+        audioPlayer.addEventListener('ended', () => {
+            unselectAlbum();
+        });
+    </script>
+</body>
+</html>
